@@ -71,7 +71,7 @@ function modal(tag,h,p,buttons){
  }
  box.showModal()
 }
-function help(){modal('FIELD GUIDE','조작 방법','W A S D　걷기　/　Shift　달리기\n화면 클릭　시점 고정 (마우스로 바로 둘러보기)\n마우스 드래그　둘러보기 (고정하지 않을 때)\nE　행동 (길게 표시가 있으면 계속 누르기)\nI　복원 키트\nJ　연구 기록　/　Esc　일시 정지 (시점 고정도 풀림)\n\n대상 물체나 연두색 위치 표시를 누르면 목표로 이동해요. 시점 고정 중에는 가운데 점을 대상에 맞추고 클릭하세요. 화분을 관찰할 때 E를 누르면 시간이 빨리 흐릅니다.',[['확인']])}
+function help(){modal('FIELD GUIDE','조작 방법','W A S D　걷기　/　Shift　달리기\n화면 클릭　시점 고정 (마우스로 바로 둘러보기)\n마우스 드래그　둘러보기 (고정하지 않을 때)\nE　행동 (길게 표시가 있으면 계속 누르기)\nI　복원 키트\nJ　연구 기록　/　Esc　일시 정지 (시점 고정도 풀림)\n\n대상 물체나 호박색 위치 표시를 누르면 목표로 이동해요. 시점 고정 중에는 가운데 점을 대상에 맞추고 클릭하세요. 화분을 관찰할 때 E를 누르면 시간이 빨리 흐릅니다.',[['확인']])}
 function reset(){modal('RESET','처음부터 시작할까요?','이 브라우저에 저장된 진행 상황이 사라집니다.',[['취소'],['초기화',()=>{s=start();save();launch()}]])}
 function journal(){modal('ARCHIVE　/　07','마지막 근무일','2187.03.05　식물학자 한이솔\n\n“오늘 마지막 토마토를 아이들과 나눠 먹었다. 유나는 씨앗을 삼키면 배 속에 숲이 생기냐고 물었다. 세 알은 말려서 7번 캡슐에 넣어 두었다. 누군가 이걸 발견한다면 첫 열매는 꼭 당신이 먹었으면 좋겠다.”'+(s.harvest?'\n\n2314.04.17　첫 수확 기록 완료.':' '),[['닫기']])}
 function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 이 브라우저에 자동 저장됩니다.':'저장 공간을 사용할 수 없습니다.',[['계속하기'],['조작법',help],['기록',journal],[muted?'음향 켜기':'음향 끄기',()=>{muted=!muted;mute(muted);try{localStorage.setItem('re-mute',muted?'1':'0')}catch{}menu()}],['처음부터',reset],['타이틀',()=>{playing=false;ctl.release();$('title').hidden=false;$('hud').hidden=true;label()}]])}

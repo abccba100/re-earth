@@ -6,7 +6,9 @@ const art={
  fuse:'<g transform="rotate(35 40 40)"><rect x="29" y="12" width="22" height="56" rx="5" fill="#7f9fa3" stroke="#e8eded" stroke-width="2"/><path d="M40 18V33L34 37 46 43 40 47V65" fill="none" stroke="#fff1ab" stroke-width="3"/><path fill="#efaa51" d="M26 8h28v16H26zM26 56h28v16H26z"/><path stroke="#fbdeb2" stroke-width="4" d="M31 10v12m0 36v12"/></g>',
  tomato:'<path d="M40 22C7 7-4 64 36 70 76 74 86 12 40 22" fill="#eb4926"/><path d="M17 51Q43 78 66 35Q73 65 40 70Q23 69 17 51" fill="#bf301b"/><path d="M40 22l-14-8 5 9-14 6 17-1 3 11 7-12 18 3-13-8 5-9-11 7 1-13-5 1Z" fill="#98c24d"/><ellipse cx="24" cy="37" rx="6" ry="4" fill="#ff9871"/>'
 }
-export const icon=id=>'<svg viewBox="0 0 80 80" aria-hidden="true">'+art[id]+'</svg>'
+// 사진 아이콘(코덱스 생성, 검은 배경을 screen 합성으로 지움). 그림이 없으면 기존 벡터 아이콘.
+const photo=new Set(['seed','soil','water','fuse','tomato'])
+export const icon=id=>'<svg viewBox="0 0 80 80" aria-hidden="true">'+(photo.has(id)?'<image href="/tex/icon-'+id+'.webp" width="80" height="80" style="mix-blend-mode:screen"/>':art[id])+'</svg>'
 export function openKit(s,modal,sound,selected='seed'){
  const all=inventory(s)
  modal('FIELD KIT　 /　 B-07','생태 복원 키트','',[['닫기']])

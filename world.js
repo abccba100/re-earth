@@ -11,7 +11,7 @@ export function world(){
  const renderer=new T.WebGLRenderer({antialias:true})
  document.querySelector('#world').append(renderer.domElement)
  renderer.toneMapping=T.ACESFilmicToneMapping
- renderer.toneMappingExposure=1.23
+ renderer.toneMappingExposure=1.05
  function resize(){
  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,2000/innerWidth))
  renderer.setSize(innerWidth,innerHeight)
@@ -21,10 +21,11 @@ export function world(){
  const {effect,update,burst}=gardening(scene),chamber=greenhouse(scene),sky=landscape(scene),equipment=props(scene)
  interior(scene)
  const add=(o,x,y,z)=>{scene.add(o);o.position.set(x,y,z);return o}
- scene.add(new T.HemisphereLight(0xfff2dc,0x909eb4,.86))
+ scene.add(new T.HemisphereLight(0xd8cdb8,0x5a5f66,.7))
+ scene.fog=new T.Fog(0x2a241c,9,30)
  const sun=add(new T.DirectionalLight(0xffbe84,2.25),4,4,-8)
  const point=(x,y,z,c,p,d)=>add(new T.PointLight(c,p,d),x,y,z)
- point(-3,3,1,0xb3ddff,12,7);point(3,3,1,0xffdc9b,13,7)
+ point(-3,3,1,0xb3ddff,12,7);const flick=point(3,3,1,0xffdc9b,13,7)
  point(0,2.9,-5,0xffb472,13,6)
  point(-4,2,3,0xff4518,4,3)
  const lamp=point(0,2.18,-3.54,0xffedbc,0,3.6)
@@ -83,6 +84,8 @@ export function world(){
  glowBar.visible=title||!!s.power
  amber.opacity=.56+Math.sin(time*2)*.05
  doors.forEach((d,i)=>d.position.x=T.MathUtils.damp(d.position.x,(i?1:-1)*(s.done?2.44:.81),2,dt))
+ // 고장 나가는 천장등
+ flick.intensity=(time%11)<.5&&Math.sin(time*53)>0?2:13
  motes.position.y=2+Math.sin(time*.2)*.15
  renderer.render(scene,camera)
  }
