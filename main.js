@@ -1,0 +1,225 @@
+import {targeting} from './targeting.js'
+import {holdAction} from './interaction.js'
+import {openKit,icon} from './kit.js'
+import {inventory} from './inventory.js'
+import * as T from 'three'
+import {world} from './world.js'
+import {start,restore,act,goal,growth} from './game.js'
+import {sound,mute} from './audio.js'
+const $=id=>document.getElementById(id)
+function init(){
+ try{return world()}catch(error){
+ $('play').textContent='3D 연결 실패'
+ document.querySelector('main p').textContent='3D 화면을 시작하지 못했습니다. Chrome에서 그래픽 가속을 확인해 주세요.'
+ throw error
+ }
+}
+const {camera,draw,effect}=init()
+const storage='re-earth.01'
+let s=start(),canSave=true
+try{s=restore(localStorage.getItem(storage))}catch{canSave=false}
+let playing=false,fast=false,auto=false,muted=false,yaw=0,pitch=0,drag,keys={},last=performance.now(),clock=0,spoken=0,walk=0,saveTime=0
+const points={
+ pod:[-4.4,.93,2,'동면실'],desk:[4.8,1,2,'작업대'],tap:[-4.8,1.3,-2,'정수 장치'],panel:[4.8,1.45,-2,'배전반'],
+ pot:[0,1.22,-3.65,'재배대'],left:[-.85,1.2,-3.65,'왼쪽 화분'],right:[.85,1.2,-3.65,'오른쪽 화분'],door:[0,1.6,5.9,'온실']
+}
+try{muted=localStorage.getItem("re-mute")==="1";mute(muted)}catch{}
+function save(){try{localStorage.setItem(storage,JSON.stringify(s))}catch{canSave=false}}
+function say(text,seconds=6){$('words').textContent=text;spoken=clock+seconds}
+function label(){ $('play').textContent=s.step?'이어서 하기':'탐사 시작';$('play').disabled=false }
+function launch(){
+ lootUntil=0;playing=true;auto=false;fast=false
+ $('hud').classList.remove('clean')
+ $('boot').hidden=!!s.step
+ if(!s.step){
+  $('boot').getAnimations().forEach(a=>{a.currentTime=0;a.play()})
+  setTimeout(()=>$('boot').hidden=true,3700)
+ }
+ $('title').hidden=true;$('hud').hidden=false
+ camera.position.set(0,1.6,.55);pitch=-.05;yaw=0
+ sound('start')
+ say(s.done?'온실이 열렸습니다. 첫 번째 기록을 남겨 두었어요.':s.step?'돌아오셨군요. 마지막 작업부터 이어가겠습니다.':'127년 만에 생체 신호를 감지했습니다. 저는 시설 관리 AI, EVO입니다. 동면 캡슐에 종자가 남아 있어요.',8)
+}
+const box=$('box')
+$('closeBox').onclick=()=>box.close()
+let itemStamp=-1,hoverItem='seed',lootUntil=0,holding=0
+const tools=['seed','soil','seed','water','water','fuse','fuse','tomato','seed','seed','seed']
+function refreshItems(){
+ if(itemStamp===s.step)return
+ itemStamp=s.step
+ const available=inventory(s).filter(o=>o.count)
+ $('items').innerHTML='<kbd>I</kbd> 복원 키트'+available.map(o=>'<span>'+icon(o.id)+o.count+'</span>').join('')
+}
+function kit(){auto=false;sound('click');openKit(s,modal,sound,hoverItem)}
+$('items').onclick=kit
+function modal(tag,h,p,buttons){
+ keys={};drag=null
+ $('tag').textContent=tag;$('heading').textContent=h;$('copy').textContent=p
+ $('buttons').replaceChildren()
+ for(const [i,[name,action]] of buttons.entries()){
+ const b=document.createElement('button');b.textContent=name;if(i)b.className='ghost'
+ b.onclick=()=>{box.close();action?.()};$('buttons').append(b)
+ }
+ box.showModal()
+}
+function help(){modal('FIELD GUIDE','조작 방법','W A S D　걷기　/　마우스 드래그　둘러보기\nE　행동 (길게 표시가 있으면 계속 누르기)\nI　복원 키트\nJ　연구 기록　/　Esc　일시 정지\n\n대상 물체나 연두색 위치 표시를 누르면 목표로 이동해요. 화분을 관찰할 때 E를 누르면 시간이 빨리 흐릅니다.',[['확인']])}
+function reset(){modal('RESET','처음부터 시작할까요?','이 브라우저에 저장된 진행 상황이 사라집니다.',[['취소'],['초기화',()=>{s=start();save();launch()}]])}
+function journal(){modal('ARCHIVE　/　07','마지막 근무일','2187.03.05　식물학자 한이솔\n\n“오늘 마지막 토마토를 아이들과 나눠 먹었다. 유나는 씨앗을 삼키면 배 속에 숲이 생기냐고 물었다. 세 알은 말려서 7번 캡슐에 넣어 두었다. 누군가 이걸 발견한다면 첫 열매는 꼭 당신이 먹었으면 좋겠다.”'+(s.harvest?'\n\n2314.04.17　첫 수확 기록 완료.':' '),[['닫기']])}
+function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 이 브라우저에 자동 저장됩니다.':'저장 공간을 사용할 수 없습니다.',[['계속하기'],['조작법',help],['기록',journal],[muted?'음향 켜기':'음향 끄기',()=>{muted=!muted;mute(muted);try{localStorage.setItem('re-mute',muted?'1':'0')}catch{}menu()}],['처음부터',reset],['타이틀',()=>{playing=false;$('title').hidden=false;$('hud').hidden=true;label()}]])}
+$('boot').onclick=()=>$('boot').hidden=true;$('play').onclick=launch;$('pause').onclick=menu;$('help').onclick=help
+const target=()=>points[goal(s,s.elapsed)[0]]
+const distance=()=>Math.hypot(target()[0]-camera.position.x,target()[2]-camera.position.z)
+const near=()=>{
+ const [x,,z]=target(),p=camera.position
+ return distance()<2.35&&!auto&&((p.x-x)*Math.sin(yaw)+(p.z-z)*Math.cos(yaw)>0)
+}
+function fuseBoard(){
+ const circuits=[['산소 공급',35,true],['정수 장치',20,true],['폐쇄 구역 난방',25,true],['재배등',30,false]]
+ const total=()=>circuits.reduce((n,[,watts,on])=>n+(on?watts:0),0)
+ const toggle=i=>{
+ if(i<2){$('hint').textContent='생명 유지 회로는 끌 수 없습니다.';return}
+ circuits[i][2]=!circuits[i][2];sound('click');renderBoard()
+ }
+ function renderBoard(){
+ const watts=total()
+ $('board').innerHTML=''
+ circuits.forEach(([name,w,on],i)=>{
+ const btn=document.createElement('button')
+ btn.className=on?'live':'off';btn.disabled=i<2
+ btn.innerHTML='<span>'+(i<2?'고정':on?'ON':'OFF')+'</span>'+name+'<b>'+w+' W</b>'
+ btn.onclick=()=>toggle(i);$('board').append(btn)
+ })
+ $('watts').textContent=watts+' / 100 W'
+ $('watts').style.color=watts>100?'#ff965c':''
+ $('hint').textContent=watts>100?'과부하 경고 · 사용하지 않는 회로를 꺼 주세요.':!circuits[3][2]?'재배등 회로를 켜 주세요.':'안정적인 전력 공급이 가능합니다.'
+ $('buttons').firstChild.disabled=watts>100||!circuits[3][2]
+ }
+ modal('POWER　/　07','전력 재분배','퓨즈를 교체하고 재배등에 전력을 공급하세요.',[['전력 연결',()=>perform(true)],['취소']])
+ $('copy').insertAdjacentHTML('beforeend','<strong id="watts"></strong><div id="board"></div><span id="hint"></span>')
+ renderBoard()
+}
+function perform(solved=false){
+ if(!near()){auto=true;return}
+ const [key,,flag]=goal(s,s.elapsed)
+ if(s.done){finish();return}
+ if(!flag){auto=!fast;fast=!fast;say(fast?'관찰 모드입니다. 작은 변화가 보이시나요?':'실시간 관찰로 돌아왔습니다.',3);return}
+ if(flag==='power'&&solved!==true){fuseBoard();return}
+ const line=act(s,key,s.elapsed)
+ if(line){
+ hoverItem=tools[s.step-1]
+ const reward={seeds:'종자 3알 회수',soil:'배양토 충전',seed:'파종 완료',can:'정수 완료',water:'수분 공급 완료',fuse:'예비 퓨즈 획득',power:'재배등 가동',harvest:'토마토 1개 · 종자 2알',left:'파종 완료',right:'파종 완료'}[flag]
+ if(reward){
+  $('loot').innerHTML=icon(hoverItem)+reward
+  lootUntil=clock+2.5
+  $('loot').animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:240})
+ }
+ effect(flag,clock);sound(['water','power','harvest','seed','done'].includes(flag)?flag:key==='tap'?'tap':'click')
+ say(line);save()
+ 
+ if(s.done)setTimeout(()=>{if(s.done&&playing&&!box.open)finish()},2300)
+ }
+}
+function finish(){modal('CHAPTER 01　/　COMPLETE','첫 번째 생명','“당신이 이 기록을 듣고 있다면 첫 번째 식물이 자란 거군요. 이제 나무를 키워 주세요. 언젠가는 우리도 다시 하늘 아래에서 숨을 쉴 수 있도록.”\n\n온실이 열렸습니다. 이번 프롤로그는 여기까지입니다.',[['벙커 둘러보기'],['다시 시작',reset]])}
+holdAction($('action'),()=>{holding=0;perform()},f=>{
+ if(f===0&&holding<.75&&holding>0&&!box.open)say('행동 버튼이나 E 키를 표시가 가득 찰 때까지 눌러 주세요.',3)
+ holding=f;$('action').style.setProperty('--fill',f===1?'0%':100*f+'%')
+})
+$('pin').onclick=()=>{auto=true}
+addEventListener('keydown',e=>{
+ if(!playing||box.open||e.repeat)return
+ if(!$('boot').hidden){$('boot').hidden=true;return}
+ keys[e.code]=true
+ if(e.code==='Escape'){$('hud').classList.remove('clean');menu()}
+ if(e.code==='KeyJ')journal()
+ if(e.code==='KeyH')$('hud').classList.toggle('clean')
+ if(e.code==='KeyI')kit()
+ if(['KeyW','KeyA','KeyS','KeyD'].includes(e.code))auto=false
+})
+addEventListener('keyup',e=>keys[e.code]=false)
+addEventListener('blur',()=>{keys={};drag=null;if(playing)save()})
+addEventListener('pagehide',()=>{if(playing)save()})
+const canvas=document.querySelector('canvas')
+targeting(canvas,camera,target,()=>{auto=true;sound('click')},()=>playing&&!box.open&&$('boot').hidden&&!auto)
+canvas.onpointerdown=e=>{if(playing&&!box.open){drag=e;auto=false;canvas.setPointerCapture(e.pointerId)}}
+canvas.onpointermove=e=>{if(drag){
+ yaw-=(e.clientX-drag.clientX)*.004;pitch=T.MathUtils.clamp(pitch-(e.clientY-drag.clientY)*.004,-1.25,1.2);drag=e
+}}
+canvas.onlostpointercapture=()=>drag=null
+function move(dt){
+ const p=camera.position,[x,y,z]=target()
+ let dx=0,dz=0
+ if(auto){
+ const gx=Math.abs(x)>4?Math.sign(x)*2.82:x,gz=z<-3?-2.38:z>4?4:z
+ dx=gx-p.x;dz=gz-p.z
+ if(p.z<-2.72){
+  const side=p.x<0?-1:1
+  if(p.z<=-4.55&&Math.abs(p.x)<1.87){dx=side*2-p.x;dz=0}
+  else{dx=side*2-p.x;dz=-2.5-p.z}
+ }
+ const d=Math.hypot(dx,dz)
+ let a=Math.atan2(p.x-x,p.z-z)-yaw
+ yaw+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-6*dt))
+ pitch=T.MathUtils.damp(pitch,Math.atan2((z<-3&&s.power?1.51:y)-1.6,distance()),6,dt)
+ if(d<.05&&Math.abs(Math.sin(a/2))<.025)auto=false
+ if(d>.001){let m=Math.min(1,3.3*dt/d);dx*=m;dz*=m}
+ }else{
+ const f=(+!!keys.KeyW-+!!keys.KeyS),r=(+!!keys.KeyD-+!!keys.KeyA)
+ const speed=2.6*dt/Math.max(1,Math.hypot(f,r))
+ dx=(r*Math.cos(yaw)-f*Math.sin(yaw))*speed;dz=(-f*Math.cos(yaw)-r*Math.sin(yaw))*speed
+ }
+ let nx=T.MathUtils.clamp(p.x+dx,-4,4),nz=T.MathUtils.clamp(p.z+dz,-5.1,5.32)
+ const hit=(a,b)=>Math.abs(a)<1.72&&b<-2.72&&b>-4.55
+ if(!hit(nx,p.z))p.x=nx
+ if(!hit(p.x,nz))p.z=nz
+ if(fast&&!auto&&distance()>2.35)fast=false
+ const old=walk;walk+=Math.hypot(dx,dz)
+ if(Math.floor(old/.82)!==Math.floor(walk/.82))sound('step')
+ p.y=1.6+.018*Math.sin(7.66*walk)
+ camera.rotation.set(pitch,yaw,0,'YXZ')
+}
+function ui(){
+ const [key,task]=goal(s,s.elapsed),[x,y,z,name]=target(),g=growth(s,s.elapsed)
+ const grow=s.step===7&&g<1
+ $('meter').style.width=((s.step+(grow?g:0))/11*100)+'%'
+ $('progress').textContent=String(Math.min(11,s.step+1)).padStart(2,'0')+' / 11'
+ const marker=new T.Vector3(x,y,z).project(camera)
+ const behind=marker.z>1 || marker.z< -1
+ const pin=$('pin')
+ pin.hidden=near()||auto
+ pin.style.left=T.MathUtils.clamp(behind?(marker.x>0?10:90):50+50*marker.x,12,88)+'%'
+ pin.style.top=T.MathUtils.clamp(behind?52:50-50*marker.y,28,66)+'%'
+ pin.textContent='◇　'+name+'　'+distance().toFixed(1)+' m'
+ $('action').hidden=!near()
+ const hold=([1,2,3,4,8,9].includes(s.step)||s.step===7&&!grow)?(s.step===4?1050:620):0
+ const caption=grow?(fast?'실시간으로 돌아가기':'관찰하기　×20'):task
+ if($('action').dataset.caption!==caption){
+  $('action').dataset.caption=caption
+  $('action').dataset.hold=hold||''
+  $('action').innerHTML='<kbd>E</kbd> '+caption+(hold?' <em>길게</em>':'')
+ }
+ $('loot').hidden=clock>lootUntil
+ refreshItems()
+ $('task').textContent=grow?['발아 준비','새싹','성장','개화','결실'][Math.floor(g*5)]+'　'+Math.floor(g*100)+'%'+(fast?'　×20':''):s.done?'온실 개방 완료':task
+ $('oxygen').textContent=Math.round(64+g*7+(s.right?2:0))+'%'
+ $('power').textContent=s.power?'85 W':'80 W'
+ $('dialog').hidden=clock>spoken
+}
+function frame(now){
+ const dt=Math.min(.12,(now-last)/1000);last=now;clock+=dt
+ if(!playing){
+ camera.position.set(-1.65+.08*Math.sin(clock*.24),1.57,-.55)
+ camera.lookAt(-1.44,1.35,-3.65)
+ }else if(!box.open){
+ const prev=growth(s,s.elapsed)
+ s.elapsed+=dt*(fast?20:1)
+ const g=growth(s,s.elapsed)
+ if(prev<.12&&g>=.12){sound('sprout');say('광합성 반응 확인. 이 신호를 마지막으로 기록한 건… 127년 전입니다.')}
+ if(prev<1&&g===1){fast=false;say('빨갛게 익었네요. 첫 열매를 수확해 주세요.')}
+ if(clock>saveTime){saveTime=clock+2;save()}
+ move(dt)
+ }
+ draw(s,clock,!playing,dt,holding)
+ if(playing)ui()
+ requestAnimationFrame(frame)
+}
+frame(last);label()

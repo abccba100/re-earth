@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>RE:EARTH — 마지막 씨앗</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+<div id="world"></div><div id="shade"></div>
+<svg style="display:none"><symbol id="leaf" viewBox="0 0 48 48"><g stroke="currentColor" stroke-width="2.5" fill="none"><path d="M24 41V24Q24 6 44 6Q44 24 24 24M24 32Q4 32 4 14Q24 14 24 32M10 41H38"/></g></symbol></svg>
+<section id="title">
+<header><svg><use href="#leaf"/></svg> BIOSPHERE &nbsp;/&nbsp; 07</header>
+<main><small>EPISODE &nbsp;01 &nbsp; ─── &nbsp; 마지막 씨앗</small>
+<h1>RE<span>:</span>EARTH</h1>
+<p>127년 만에 깨어난 지하 벙커.<br>작은 화분 하나로 지구를 되살리세요.</p>
+<button id="play" disabled>시설 연결 중…</button><button class="ghost" id="help">조작법</button></main>
+<footer><i></i> BUNKER 07 &nbsp; / &nbsp; 2314.04.17 <b>PROLOGUE &nbsp; V.02</b></footer>
+</section>
+<div id="hud" hidden>
+<div id="stats"><small>O₂ &nbsp;<strong id="oxygen"></strong>　 ϟ &nbsp;<strong id="power"></strong></small></div>
+<div id="mission"><small>마지막 씨앗　<span id="progress"></span></small><div id="task"></div><div id="track"><div id="meter"></div></div></div>
+<button id="items"></button><div id="loot" hidden></div><div id="dot"></div><button id="pin"></button>
+<div id="lower"><div id="dialog"><small>▥　EVO　/　07</small><div id="words"></div></div>
+<button id="action"></button></div>
+<div id="keys">WASD 이동　 드래그 시점　 E 행동　 I 키트　 J 기록　 H 화면 숨김　 ESC 메뉴</div>
+<button id="pause" class="ghost">Ⅱ</button></div>
+<div id="boot" hidden><div><small>RE:EARTH　 /　 2314.04.17</small><h2>동면 해제</h2><div>경과 시간　127년 43일<br>지상 거주 가능성　0.3%<br>응답 중인 벙커　0</div><hr><small>클릭하여 건너뛰기</small></div></div>
+<dialog id="box"><button id="closeBox" aria-label="닫기">×</button><small id="tag"></small><h2 id="heading"></h2><div id="copy"></div><div id="buttons"></div></dialog>
+<script type="module" src="/main.js"></script></body></html>

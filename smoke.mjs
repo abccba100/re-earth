@@ -1,0 +1,114 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import {goal} from './game.js'
+
+const browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+const page = await browser.newPage({viewport:{width:1280,height:780}})
+const errors = []
+page.on('pageerror',err=>{errors.push(err);console.error(err)})
+page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text())})
+page.setDefaultTimeout(15000)
+const play = page.locator('#play'), pin=page.locator('#pin'), action=page.locator('#action')
+const save = () => page.evaluate(() => {
+  for(const raw of Object.values(localStorage)) {
+    try {
+      const s=JSON.parse(raw)
+      if(s?.version===1 && Number.isInteger(s.step))return s
+    } catch {}
+  }
+})
+async function checkTask(step, growth=false) {
+  const label=growth?"%":goal({step,done:step===11,power:!growth,planted:0},301)[1]
+  await page.locator('#task').filter({hasText:label}).waitFor({timeout: growth?15000:30000})
+  console.log('step',step,label)
+}
+async function holdMs() {
+  const hold=Number(await action.getAttribute('data-hold'))
+  return Number.isFinite(hold)&&hold>0?hold:0
+}
+async function pressAction(ms) {
+  const box=await action.boundingBox()
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+  await page.mouse.down()
+  await page.waitForTimeout(ms)
+  await page.mouse.up()
+}
+async function activate() {
+  const hold=await holdMs()
+  if(hold)await pressAction(hold+350)
+  else await action.click()
+}
+async function ensureAction() {
+  if(await action.isVisible())return
+  await pin.waitFor()
+  await pin.click({force:true})
+  await action.waitFor()
+  console.log('action',await action.textContent())
+}
+async function interact() {
+  await ensureAction()
+  await activate()
+}
+try {
+  await page.goto(process.env.GAME_URL || 'http://localhost:5173')
+  await play.click()
+  if(await page.locator('#boot').isVisible())await page.click('#boot')
+  for(let step=0;step<7;step++){
+    await checkTask(step)
+    if(step===1){
+      await ensureAction()
+      const hold=await holdMs()
+      if(hold){
+        await pressAction(Math.floor(hold/3))
+        await page.waitForTimeout(hold)
+        await checkTask(1)
+        assert.equal(await action.isVisible(),true)
+        assert.equal((await save())?.step??1,1)
+        console.log('early release cancelled')
+      }
+    }
+    await interact()
+    if(step===0){
+      await page.keyboard.press('KeyI')
+      await page.locator('#box').waitFor({state:'visible'})
+      await page.locator('#box #slots').waitFor({state:'visible'})
+      await page.keyboard.press('Escape')
+      await page.locator('#box').waitFor({state:'hidden'})
+      console.log('inventory ok')
+    }
+    if(step===6){
+      await page.locator('#board button').nth(3).click()
+      assert.equal(await page.locator('#buttons button').first().isDisabled(),true)
+      await page.locator('#board button').nth(2).click()
+      await page.locator('#buttons button').first().click()
+    }
+  }
+  await checkTask(7,true)
+  await page.reload()
+  console.log('restored',await save())
+  assert.equal((await save())?.step,7)
+  await play.click()
+  if(await page.locator('#boot').isVisible())await page.click('#boot')
+  await checkTask(7,true)
+  await interact()
+  await page.locator('#task').filter({hasText:'수확'}).waitFor({timeout:45000})
+  for(let step=7;step<11;step++){
+    await checkTask(step)
+    await interact()
+  }
+  await page.locator('#box[open]').waitFor()
+  console.log('end', await page.locator('#heading').textContent())
+  await page.reload()
+  await play.waitFor()
+  const final=await save()
+  console.log('final save',final)
+  assert.equal(final?.step,11)
+  assert.equal(final?.done,true)
+  assert.equal(errors.length,0)
+  console.log('PASS')
+} catch(e) {
+  console.error('save',await save(),'UI',await page.locator('body').innerText())
+  throw e
+} finally {
+  await browser.close()
+}
