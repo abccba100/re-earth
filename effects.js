@@ -11,7 +11,7 @@ function pool(scene,additive,soft,opacity=1){
  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:additive?T.AdditiveBlending:T.NormalBlending,
   uniforms:{scale:{value:400},soft:{value:soft?1:0},opacity:{value:opacity}},
   vertexShader:'attribute float size,alpha;attribute vec3 tint;uniform float scale;varying vec3 c;varying float a;void main(){c=tint;a=alpha;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=size*scale*projectionMatrix[1][1]/-m.z;gl_Position=projectionMatrix*m;}',
-  fragmentShader:'uniform float soft,opacity;varying vec3 c;varying float a;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;gl_FragColor=vec4(c,opacity*a*(soft>.5?pow(1.-r,1.7):smoothstep(1.,.65,r)));}'})
+  fragmentShader:'uniform float soft,opacity;varying vec3 c;varying float a;void main(){vec2 q=(gl_PointCoord-.5)*2.;if(soft<.5){q=vec2(q.x+q.y,q.x-q.y)*.707;q.x*=2.1;}float r=length(q);if(r>1.)discard;gl_FragColor=vec4(c,opacity*a*(soft>.5?pow(1.-r,1.7):smoothstep(1.,.65,r)));}'})
  const pts=new T.Points(geo,mat);pts.frustumCulled=false;pts.renderOrder=3;scene.add(pts)
  let next=0,live=0
  // o: at, box(퍼짐), dir(기본 속도), speed(무작위 속도), life, size, colors, grav, drag, delay, grow
@@ -98,7 +98,7 @@ export function gardening(scene){
   switch(kind){
   case 'dust':matter.emit(36*n|0,{at:[x,y+.02,z],box:[.12,.01,.12],speed:[.35,1],up:.75,life:[.5,.9],size:[.012,.024],colors:brown,grav:4.5,drag:2.2},r)
    haze.emit(10*n|0,{at:[x,y+.04,z],box:[.15,.02,.15],speed:[.05,.15],up:.9,life:[.8,1.3],size:[.05,.08],colors:[0x6b5442,0x7d6450],drag:2,grow:1.5},r);break
-  case 'glints':glow.emit(12*n|0,{at:[x,y+.05,z],box:[.06,.04,.06],speed:[.2,.6],up:.6,life:[.4,.8],size:[.02,.035],colors:gold,grav:.6,drag:2.5},r);break
+  case 'glints':glow.emit(12*n|0,{at:[x,y+.05,z],box:[.06,.04,.06],speed:[.2,.6],up:.6,life:[.4,.8],size:[.009,.017],colors:gold,grav:.6,drag:2.5},r);break
   case 'mist':haze.emit(26*n|0,{at:[x,y,z],box:[.3,.15,.3],dir:[0,.12,0],speed:[.05,.25],up:.4,life:[1,1.8],size:[.08,.16],colors:[0xd6f2f6,0xbfe6ee,0xeefbff],drag:1.4,grow:1.2},r);break
   case 'splash':matter.emit(28*n|0,{at:[x,y+.03,z],box:[.08,0,.08],speed:[.6,1.3],up:.85,life:[.35,.6],size:[.008,.014],colors:[0xbfefff,0x8fd8f4,0xe8fbff],grav:7,drag:1},r)
    ring(time,[x,y+.004,z],.03,.24,.7);ring(time,[x,y+.004,z],.02,.17,.6,.16);break
@@ -106,10 +106,10 @@ export function gardening(scene){
    bloom(time,at,0xffb35c,.15,.7,.28,.9);break
   case 'lamp':bloom(time,at,0xffe7b0,.4,4.2,1.1,1,.12)
    glow.emit(36*n|0,{at:[x,y-.08,z],box:[1.6,.04,.12],dir:[0,-.18,0],speed:[.02,.08],up:0,life:[1.6,2.6],size:[.01,.02],colors:gold,drag:.6,delay:[.15,.5]},r);break
-  case 'leaves':matter.emit(44*n|0,{at:[x,y,z],box:[.1,.12,.1],speed:[.9,1.9],up:.55,life:[.8,1.3],size:[.022,.038],colors:[0x5fa83a,0x86c95a,0x3d7d27,0xb7e67a],grav:3.2,drag:2.6},r)
+  case 'leaves':matter.emit(44*n|0,{at:[x,y,z],box:[.1,.12,.1],speed:[.9,1.9],up:.55,life:[.8,1.3],size:[.014,.026],colors:[0x4f7f34,0x6f9a4a,0x3b6326,0x8fae5c],grav:3.2,drag:2.6},r)
    matter.emit(8*n|0,{at:[x,y,z],box:[.05,.05,.05],speed:[.5,1.1],up:.6,life:[.6,.9],size:[.016,.024],colors:[0xe2352a,0xff6a3d],grav:3.5,drag:2.4},r)
    burst('glints',time,at,1.4);bloom(time,at,0xd8ff9c,.1,1.1,.55,.7);break
-  case 'pollen':glow.emit(7*n|0,{at:[x,y,z],box:[.12,.1,.12],dir:[0,.08,0],speed:[.04,.14],up:.5,life:[1.4,2.4],size:[.01,.016],colors:[0xfff2a0,0xe4ff9a],grav:-.02,drag:1.2},r)
+  case 'pollen':glow.emit(7*n|0,{at:[x,y,z],box:[.12,.1,.12],dir:[0,.08,0],speed:[.04,.14],up:.5,life:[1.4,2.4],size:[.004,.008],colors:[0xffe3a0,0xf0e7b0],grav:-.02,drag:1.2},r)
    matter.emit(3*n|0,{at:[x,y,z],box:[.08,.06,.08],speed:[.2,.4],up:.4,life:[.6,1],size:[.008,.012],colors:[0x6fb444,0x8ccf5e],grav:1.6,drag:2.2},r);break
   case 'gate':bloom(time,at,0xdfffd0,.5,5,1.6,.9)
    glow.emit(60*n|0,{at:[x,y,z-.3],box:[1.2,1.2,.2],dir:[0,.05,-.5],speed:[.05,.25],up:.3,life:[2,3.4],size:[.012,.024],colors:[0xf6ffd8,0xd5f68c,0xffffff],drag:.5,delay:[0,.8]},r);break

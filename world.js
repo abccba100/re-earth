@@ -70,10 +70,15 @@ export function world(){
  for(const side of [-1,1]){
  const door=box(1.63,3.34,.18,0x384446,side*.81,1.65,6)
  doors.push(door);gate.add(door)
- for(let i=0;i<6;i++)door.add(...[new T.Mesh(new T.BoxGeometry(1.35,.43,.1),weather(new T.MeshStandardMaterial({color:i===3?0xb05a2c:0x6f7671,roughness:.7,metalness:.25})))].map(m=>{m.position.set(0,-1.3+i*.52,-.11);return m}))
+ // 문판: 리벳·벗겨진 도장·녹물 자국을 그린 판. 3번째 판은 낡은 경고 띠, 4·2번째 판에는 스텐실 글씨
+ for(let i=0;i<6;i++){
+  const text=i===4?(side<0?'GREENHOUSE':'B-07  ZONE'):i===1?(side<0?'생물 격리 구역':'보호구 착용'):''
+  const m=new T.Mesh(new T.BoxGeometry(1.35,.43,.06),weather(new T.MeshStandardMaterial({map:plate(i===3?'hazard':'paint',text,side*10+i),roughness:.72,metalness:.25}),{amount:.55,fade:.2}))
+  m.position.set(0,-1.3+i*.52,-.1);door.add(m)
+ }
  box(.2,3.5,.5,0x292d2e,side*1.68,1.72,5.9)
  }
- box(3.6,.34,.52,0xf79737,0,3.42,6)
+ const beam=box(3.6,.34,.52,0xffffff,0,3.42,6);beam.material.map=plate('hazard','',99,3.6/.34);beam.material.needsUpdate=true
  box(6,.2,6,0x3f423d,0,-.1,9);box(6,4,.2,0x4b514c,0,2,12)
  for(const i of [-1,1]){box(.2,4,6,0x45494a,3*i,2,9);box(1,.85,5,0x7a705c,1.65*i,.43,9)
  for(let j=0;j<5;j++) add(new T.Mesh(new T.CylinderGeometry(.3,.2,.4,16),weather(new T.MeshStandardMaterial({color:0x92472d}))),1.65*i,1.03,7+j)}
@@ -115,7 +120,7 @@ export function world(){
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
  const g=title?1:growth(s,s.elapsed)
  plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
- lamp.intensity=title||s.power?6:0
+ lamp.intensity=title||s.power?4.5:0 // 잎 끝이 등에 가까워 6이면 하얗게 뜬다
  lamp.castShadow=lamp.intensity>0
  if((shadowTick-=dt)<=0){shadowTick=.5;plants.forEach(p=>p.group.traverse(o=>{if(o.isMesh)o.castShadow=true}));composer&&(skip=[],scene.traverse(o=>{linear(o);const m=o.material;if(o.isSprite||o.isPoints||m&&(Array.isArray(m)?m.some(x=>x.transparent):m.transparent||m.isMeshBasicMaterial&&!m.depthWrite))skip.push(o)}))}
  glowBar.visible=title||!!s.power
@@ -152,4 +157,32 @@ export function world(){
  // 식물 찌르기: 흔들림 + 꽃가루
  function poke(i,time,strength=1){const p=plants[i];if(!p.group.visible)return;p.poke(time,strength);burst('pollen',time,[[0,-.85,.85][i],1.4,-3.65])}
  return {camera,draw,effect,interactables,poke,burst}
+}
+
+// 문판 그림(캔버스): 도장면 + 긁힘 + 녹물 + 가장자리 리벳. kind=hazard면 바랜 노랑·검정 사선 띠
+function plate(kind,text,seed,aspect=1.35/.43){
+ const W=512,H=Math.round(512/aspect),c=document.createElement('canvas');c.width=W;c.height=H
+ const g=c.getContext('2d');let r=(Math.abs(seed)*9301+49297)%233280;const rnd=()=>(r=(r*9301+49297)%233280)/233280
+ if(kind==='hazard'){
+  g.fillStyle='#1b1915';g.fillRect(0,0,W,H)
+  g.fillStyle='#9a7633';for(let x=-H;x<W+H;x+=64){g.beginPath();g.moveTo(x,H);g.lineTo(x+32,H);g.lineTo(x+32+H,0);g.lineTo(x+H,0);g.fill()}
+ }else{
+  g.fillStyle='#5d6460';g.fillRect(0,0,W,H)
+ }
+ // 얼룩·긁힘
+ if(kind==='hazard')for(let i=0;i<60;i++){const x=rnd()*W,y=rnd()*H,R=6+rnd()*26,gr=g.createRadialGradient(x,y,0,x,y,R);gr.addColorStop(0,'rgba(18,15,11,.55)');gr.addColorStop(1,'rgba(18,15,11,0)');g.fillStyle=gr;g.fillRect(x-R,y-R,R*2,R*2)}
+ for(let i=0;i<900;i++){const v=rnd();g.fillStyle=v<.5?`rgba(20,16,12,${.05+rnd()*.12})`:`rgba(220,205,170,${.03+rnd()*.06})`;g.fillRect(rnd()*W,rnd()*H,1+rnd()*3,1+rnd()*2)}
+ g.lineWidth=1;for(let i=0;i<40;i++){g.strokeStyle=`rgba(225,215,190,${.08+rnd()*.15})`;const x=rnd()*W,y=rnd()*H;g.beginPath();g.moveTo(x,y);g.lineTo(x+(rnd()-.5)*90,y+(rnd()-.5)*14);g.stroke()}
+ // 도장이 벗겨져 드러난 녹
+ for(let i=0;i<14;i++){const x=rnd()*W,y=rnd()<.5?rnd()*14:H-rnd()*14,R=4+rnd()*16;const gr=g.createRadialGradient(x,y,0,x,y,R);gr.addColorStop(0,'rgba(110,52,24,.8)');gr.addColorStop(1,'rgba(110,52,24,0)');g.fillStyle=gr;g.fillRect(x-R,y-R,R*2,R*2)}
+ // 아래로 흐른 녹물
+ for(let i=0;i<7;i++){const x=rnd()*W,h=H*(.3+rnd()*.7),gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(95,45,20,.45)');gr.addColorStop(1,'rgba(95,45,20,0)');g.fillStyle=gr;g.fillRect(x,0,2+rnd()*4,h)}
+ if(text){g.font='bold '+Math.round(H*.27)+'px "DIN Condensed","Arial Narrow","Apple SD Gothic Neo",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='rgba(214,200,164,.62)';g.fillText(text,W/2,H/2+2)
+  // 스텐실이 닳은 자리
+  g.globalCompositeOperation='destination-out';for(let i=0;i<260;i++){g.fillStyle=`rgba(0,0,0,${rnd()*.6})`;g.fillRect(W*.15+rnd()*W*.7,H*.25+rnd()*H*.5,1+rnd()*4,1+rnd()*3)}g.globalCompositeOperation='source-over'}
+ // 테두리 그늘 + 리벳
+ g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=6;g.strokeRect(3,3,W-6,H-6)
+ const rivet=(x,y)=>{const gr=g.createRadialGradient(x-1.5,y-1.5,0,x,y,6);gr.addColorStop(0,'#b5ad9a');gr.addColorStop(.6,'#5b5548');gr.addColorStop(1,'rgba(0,0,0,.7)');g.fillStyle=gr;g.beginPath();g.arc(x,y,5.5,0,7);g.fill()}
+ for(let x=18;x<W;x+=(W-36)/9){rivet(x,13);rivet(x,H-13)}
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t
 }

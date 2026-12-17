@@ -5,10 +5,11 @@ import { weather } from './weather.js'
 
 export function props(scene) {
   const batches = new Map()
+  const dry=new Set([0x2e1f15,0x3a281b]) // 흙 면: 풍화 제외
   // 127년 묵은 장비: 크림색·주황은 바래고 때가 탄 쪽으로
   const ink=0x262a2b, shell=0xb9ad92, steel=0x6f7674, orange=0xb95a2b, black=0x0e1315, rust=0x9c4a2e
   const glow = color => new THREE.MeshBasicMaterial({color})
-  const cyan=glow(0x5fbfb2), amber=glow(0xe8973a)
+  const cyan=glow(0x4a8a80), amber=glow(0xe8973a) // 청록 표시등은 먼지 낀 유리 너머처럼 흐리게
   const lamp=glow(0x635f58), live=glow(0xff6134)
   const pivot = new THREE.Object3D()
   // 상호작용 대상별로 메시를 따로 묶는다 (재질은 공유)
@@ -91,11 +92,11 @@ export function props(scene) {
     box(i?steel:amber,x-.315,.743,.596,.04,.04,.01)
     box(steel,x,.85,0,.74,.02,.79,.01)
     cyl(rust,x,.983,0,.151,.25,.216)
-    cyl(0xdb7846,x,1.092,0,.227,.065)
-    cyl(0x593229,x,1.125,0,.201,.002)
-    cyl(0xe69061,x,1.052,0,.21,.012)
+    cyl(0xa45f3a,x,1.092,0,.227,.065)
+    cyl(0x2e1f15,x,1.125,0,.201,.002)
+    cyl(0xb06d45,x,1.052,0,.21,.012)
     box(shell,x,.987,.189,.09,.052,.015)
-    if(i)cyl(0x613b28,x,1.127,0,.197,.006)
+    if(i)cyl(0x3a281b,x,1.127,0,.197,.006) // 빈 화분: 마른 흙
     flush(part(['left','pot','right'][i+1]))
   }
   const soil=new THREE.Mesh(new THREE.CylinderGeometry(.201,.2,.009,48),new THREE.MeshStandardMaterial({color:0x89512d}))
@@ -215,8 +216,9 @@ export function props(scene) {
   }
   function flush(target){
     for(const [key,list] of batches){
-    if(!mats.has(key))mats.set(key,key.isMaterial?key:new THREE.MeshStandardMaterial({color:key,roughness:.61,metalness:key===steel?.5:.1}))
-    const material=weather(mats.get(key),{amount:.95,fade:.45})
+    if(!mats.has(key))mats.set(key,key.isMaterial?key:new THREE.MeshStandardMaterial({color:key,roughness:dry.has(key)?1:.61,metalness:key===steel?.5:.1}))
+    // 흙 면은 윗면 먼지를 덮으면 뚜껑처럼 보여서 풍화를 건너뛴다
+    const material=dry.has(key)?mats.get(key):weather(mats.get(key),{amount:.95,fade:.45})
     const mesh=new THREE.Mesh(mergeGeometries(list),material)
     mesh.castShadow=mesh.receiveShadow=!material.isMeshBasicMaterial
     target.add(mesh)
@@ -275,7 +277,7 @@ export function props(scene) {
     fuse.visible=!state.fuse
     soil.visible=!!state.soil
     soil.material.color.setHex(state.water?0x362417:0x89512d)
-    lamp.color.setHex(state.power?0xffefb4:0x635f58)
+    lamp.color.setHex(state.power?0xe6cf98:0x635f58)
     live.color.setHex(state.power?0x60ffc9:0xff5835).multiplyScalar(state.power?1:.73+.27*Math.sin(t*4))
   },{parts})
 }
