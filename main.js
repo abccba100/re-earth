@@ -280,4 +280,3 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 frame(last);label()
-window.__fx={focus,interactables,camera};window.__re=()=>({looked:looked?.key||null,goal:goalKey(),near:near(),auto,fast,locked:ctl.locked,pos:camera.position.toArray().map(v=>+v.toFixed(2)),yaw:+ctl.view.yaw.toFixed(2),pitch:+ctl.view.pitch.toFixed(2),step:s.step,el:+s.elapsed.toFixed(1)})//QA-TEMP

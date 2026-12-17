@@ -5,6 +5,12 @@ import {goal} from './game.js'
 const browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 const page = await browser.newPage({viewport:{width:1280,height:780}})
 const errors = []
+// 개발 서버에서 파일이 바뀌어도 HMR 새로고침으로 검사가 끊기지 않게 vite 클라이언트를 최소 대체 (CSS 주입만 유지)
+await page.route('**/@vite/client',r=>r.fulfill({contentType:'application/javascript',body:`const m=new Map(),noop=()=>{}
+export const createHotContext=()=>new Proxy({data:{}},{get:(t,k)=>k in t?t[k]:noop})
+export function updateStyle(id,css){let s=m.get(id);if(!s){s=document.createElement('style');document.head.append(s);m.set(id,s)}s.textContent=css}
+export function removeStyle(id){m.get(id)?.remove();m.delete(id)}
+export const injectQuery=u=>u`}))
 page.on('pageerror',err=>{errors.push(err);console.error(err)})
 page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text())})
 page.setDefaultTimeout(15000)
@@ -66,6 +72,12 @@ try {
         assert.equal((await save())?.step??1,1)
         console.log('early release cancelled')
       }
+      // 회귀: 화분 앞에서 위의 재배등·아래 종자 은행을 봐도 화분 행동 버튼이 사라지지 않아야 한다
+      const look=async(y0,y1)=>{await page.mouse.move(640,y0);await page.mouse.down();await page.mouse.move(640,y1,{steps:6});await page.mouse.up();await page.waitForTimeout(300)}
+      await look(400,205);assert.equal(await action.isVisible(),true)
+      await look(205,400);await look(220,350);assert.equal(await action.isVisible(),true)
+      await look(350,220)
+      console.log('aim on lamp/bench keeps action')
     }
     await interact()
     if(step===0){
