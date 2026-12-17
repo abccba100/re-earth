@@ -61,28 +61,28 @@ test('1. 순서: 앞 8단계 목표 key가 정해진 순서, 다른 key는 상�
  assert.equal(act2({...ch1Done(),c2:start2()},'log',T0),undefined)
 })
 
-test('2. 밸브: turn 4로 5초면 성공, 6바퀴 한 번에 돌리면 터지고 3초 입력 무시, 범위 밖이면 inBand 0',()=>{
- let v=valveTick(valveStart(),4,.05)
- for(let i=1;i<100;i++)v=valveTick(v,0,.05)          // 총 5초
- assert.equal(v.ok,true)
- // 한 번에 6바퀴
- v=valveStart();let burst=null,okBefore=false
- v=valveTick(v,6,.05)
- for(let i=0;i<200&&!burst;i++){v=valveTick(v,0,.05);if(v.ok)okBefore=true;if(v.burst)burst=v}
- assert.ok(burst,'안전 밸브가 터져야 한다');assert.equal(okBefore,false)
- assert.equal(burst.p,1);assert.equal(burst.turn,4);assert.equal(burst.lock,3)
+test('2. 밸브: 천천히 4바퀴면 성공, 한 번에 빨리 돌리면 터져 처음부터·3초 입력 무시, 범위 밖이면 inBand 0',()=>{
+ // 키보드 속도(초당 0.8바퀴)로 4바퀴까지 연 뒤 기다리면 성공
+ let v=valveStart()
+ for(let i=0;i<100&&v.turn<4;i++)v=valveTick(v,Math.min(.04,4-v.turn),.05)
+ for(let i=0;i<200&&!v.ok;i++)v=valveTick(v,0,.05)
+ assert.equal(v.burst,false);assert.equal(v.ok,true)
+ // 한 번에 6바퀴: 물망치로 바로 터지고 처음부터
+ const burst=valveTick(valveStart(),6,.05)
+ assert.equal(burst.burst,true);assert.equal(burst.ok,false)
+ assert.equal(burst.p,1);assert.equal(burst.turn,0);assert.equal(burst.lock,3)
  // 잠금 3초 동안 입력 무시
  let w=burst
- for(let i=0;i<6;i++){w=valveTick(w,1,.5);assert.equal(w.turn,4,'잠금 중 '+i)}
+ for(let i=0;i<6;i++){w=valveTick(w,.1,.5);assert.equal(w.turn,0,'잠금 중 '+i)}
  assert.equal(w.lock,0);assert.equal(w.ok,false)
- w=valveTick(w,-1,.01);assert.equal(w.turn,3,'3초 뒤엔 입력이 먹는다')
+ w=valveTick(w,.01,.05);assert.equal(w.turn,.01,'3초 뒤엔 입력이 먹는다')
  // 범위 밖이면 0
  let b={turn:4,p:2.3,inBand:1.5,lock:0,ok:false}
- b=valveTick(b,-4,.5)                                  // 목표 0 → 압력이 2.0 아래로
+ b=valveTick(b,-4,5)                                   // 목표 0 → 압력이 2.0 아래로
  assert.ok(b.p<2);assert.equal(b.inBand,0)
- // turn은 0~6
- assert.equal(valveTick(valveStart(),-3,.01).turn,0)
- assert.equal(valveTick(valveStart(),9,.01).turn,6)
+ // turn은 0~6 (느린 입력)
+ assert.equal(valveTick(valveStart(),-3,10).turn,0)
+ assert.equal(valveTick({...valveStart(),turn:5.9},.5,1).turn,6)
 })
 
 test('3. 양액 계산: 레시피, 산 과다, 물 타기, 확정 조건, 빈 병',()=>{

@@ -151,11 +151,16 @@ export const valveStart=()=>({turn:0,p:0,inBand:0,lock:0,ok:false,burst:false})
 export function valveTick(v,input,dt){
  const n={...v,burst:false}
  if(n.ok)return n
- if(n.lock>0)n.lock=Math.max(0,n.lock-dt)
+ const rate=dt>0?Math.abs(input||0)/dt:0
+ const locked=n.lock>0
+ if(locked)n.lock=Math.max(0,n.lock-dt)
  else n.turn=Math.max(0,Math.min(VALVE.max,n.turn+(input||0)))
  const target=n.turn*VALVE.perTurn
  n.p+=(target-n.p)*(1-Math.exp(-dt/VALVE.lag))
- if(n.p>VALVE.burstAt){n.p=1;n.turn=Math.max(0,n.turn-2);n.lock=VALVE.lock;n.inBand=0;n.burst=true;return n}
+ // 물망치: 초당 1바퀴보다 빨리 돌리면 압력이 덧붙어 튄다(valve.js와 같은 규칙)
+ if(!locked&&rate>1)n.p+=(rate-1)*.9*dt
+ // 터지면 처음부터 다시
+ if(n.p>VALVE.burstAt){n.p=1;n.turn=0;n.lock=VALVE.lock;n.inBand=0;n.burst=true;return n}
  n.inBand=n.p>=VALVE.lo&&n.p<=VALVE.hi?n.inBand+dt:0
  if(n.inBand>=VALVE.need)n.ok=true
  return n

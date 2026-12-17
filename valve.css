@@ -1,0 +1,59 @@
+/* 밸브 조작 모드: 오른쪽 아래 압력계, 아래 안내 한 줄 */
+/* style.css의 전역 i{} 점 모양을 지운다 */
+.vg i{border-radius:0;box-shadow:none;animation:none}
+.vg{position:fixed;inset:0;z-index:35;pointer-events:none;font-family:var(--mono,ui-monospace,Menlo,monospace);color:var(--ink,#ece2cc);animation:vg-in .35s ease-out both}
+.vg.out{animation:vg-out .25s ease-in both}
+@keyframes vg-in{from{opacity:0}}@keyframes vg-out{to{opacity:0}}
+body.valve-on #hud>:not(#lower){opacity:0;transition:opacity .4s}
+body.valve-on #action,body.valve-on #dot,body.valve-on #pin,body.valve-on #looktip{display:none}
+/* 핸들 둘레를 강조하는 비네트 */
+.vg:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 34% 40% at 50% 50%,transparent 60%,#05040399 100%)}
+.vg.grab{cursor:grabbing}
+.vg-plate{position:absolute;left:3%;top:4%;padding:9px 16px 10px;background:var(--brk),var(--bg,#0e0c09e0);border:1px solid var(--hair,#eaa94c2e)}
+.vg-plate small{display:block;color:var(--amb,#eaa94c);font-size:11px;letter-spacing:3px}
+.vg-plate b{font:700 20px/1.3 var(--cond,sans-serif);color:var(--amb-hi,#ffd58f);letter-spacing:.03em}
+
+/* 계기 상자: 녹슨 철판 위 원형 압력계 */
+.vg-box{position:absolute;right:3%;bottom:7%;width:250px;padding:16px 16px 14px;
+ background:radial-gradient(ellipse 40% 30% at 85% 90%,#00000070,transparent 70%),linear-gradient(170deg,#3a342b,#26221c 50%,#1a1814);
+ box-shadow:0 0 0 1px #000,inset 0 1px 0 #ffffff22,inset 0 -2px 0 #000a,0 18px 40px #000c;border-radius:4px}
+.vg-box:before,.vg-box:after{content:"";position:absolute;top:8px;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8b8478,#3d3a33 70%);box-shadow:0 0 0 1px #000a}
+.vg-box:before{left:8px}.vg-box:after{right:8px}
+.vg-dial{display:block;width:180px;height:180px;margin:0 auto 6px;overflow:visible;filter:drop-shadow(0 4px 6px #000)}
+.vg-rim{fill:#15130f;stroke:#6b6253;stroke-width:3}
+.vg-face{fill:#e4d6b4;stroke:#000;stroke-width:1}
+.vg-ok{fill:none;stroke:#5f8f3e;stroke-width:9}
+.vg-red{fill:none;stroke:#b8402a;stroke-width:9}
+.vg-tk{stroke:#2a2219;stroke-width:.8}.vg-tk.big{stroke-width:1.8}
+.vg-num{font:700 9px var(--mono,monospace);fill:#2a2219;text-anchor:middle}
+.vg-unit{font:700 7px var(--mono,monospace);fill:#5b4c38;text-anchor:middle;letter-spacing:2px}
+.vg-needle{transform-origin:60px 60px;transition:none}
+.vg-needle path{fill:#9e2b1a}.vg-needle circle{fill:#1a1611;stroke:#6b6253}
+.vg-glass{fill:#ffffff08;stroke:#ffffff26;stroke-width:1}
+.vg-read{text-align:center;font-size:12px;color:var(--mute,#a9987c);letter-spacing:1px}
+.vg-read b{font:700 26px/1 var(--mono,monospace);color:var(--amb-hi,#ffd58f);text-shadow:0 0 10px #eaa94c66;margin-right:4px}
+.vg-read.good b{color:var(--life,#93d873);text-shadow:0 0 10px #93d87388}
+.vg-read.hot b{color:#ff8a66;text-shadow:0 0 12px #e8694acc;animation:vg-blink .18s steps(1) infinite}
+@keyframes vg-blink{50%{opacity:.55}}
+.vg-band{--vgf:0;position:relative;margin:10px 0 6px;height:22px;background:#0b0906;border:1px solid #4a3e2c;box-shadow:inset 0 2px 4px #000}
+.vg-band i{position:absolute;inset:2px;right:auto;height:auto;width:calc((100% - 4px)*var(--vgf));background:repeating-linear-gradient(90deg,#5f8f3e 0 6px,#3f6328 6px 8px);box-shadow:0 0 10px #93d87344}
+.vg-band span{position:relative;display:block;text-align:center;font-size:11px;line-height:20px;letter-spacing:1px;color:var(--ink,#ece2cc);text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;font-weight:700}
+.vg-band.lock{border-color:#b8402a;animation:vg-blink .4s steps(1) infinite}
+.vg-band.lock span{color:#ffb08f}
+.vg-turns{display:flex;justify-content:space-between;font-size:12px;color:var(--mute,#a9987c);letter-spacing:1px}
+.vg-turns b{color:var(--ink,#ece2cc)}
+.vg-turns em{font-style:normal;color:#ff8a66;animation:vg-blink .3s steps(1) infinite}
+.vg.ok .vg-box{box-shadow:0 0 0 1px #000,0 0 30px #93d87344,0 18px 40px #000c}
+.vg.hot .vg-box{animation:vg-rattle .09s steps(2) infinite;box-shadow:0 0 0 1px #000,0 0 28px #e8694a55,inset 0 0 0 1px #e8694a66,0 18px 40px #000c}
+.vg.hot:before{background:radial-gradient(ellipse 34% 40% at 50% 50%,transparent 60%,#2a0805aa 100%)}
+@keyframes vg-rattle{50%{translate:1px -1px}}
+.vg.shake .vg-box{animation:vg-hit .5s cubic-bezier(.3,.8,.4,1)}
+@keyframes vg-hit{10%{translate:-9px 4px}25%{translate:8px -5px}45%{translate:-5px 2px}70%{translate:2px 0}}
+
+.vg-tip{position:absolute;left:50%;bottom:2.4%;translate:-50% 0;white-space:nowrap;padding:5px 16px;font-size:12px;letter-spacing:1px;color:var(--mute,#a9987c);background:#0a0907c8;border:1px solid #eaa94c1a}
+.vg-tip kbd{color:var(--amb,#eaa94c);font-size:11px;padding:1px 5px;margin:0 2px}
+
+.vg-spray{position:fixed;inset:0;width:100%;height:100%;z-index:34;pointer-events:none}
+.vg-flash{position:fixed;inset:0;z-index:36;pointer-events:none;background:radial-gradient(ellipse at 50% 35%,#f4efe2,#d9d2c0 60%,#b9b2a0);opacity:0}
+.vg-flash.go{animation:vg-flash 1.6s ease-out}
+@keyframes vg-flash{0%{opacity:.7}12%{opacity:.4}100%{opacity:0}}

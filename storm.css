@@ -1,0 +1,88 @@
+/* 먼지 폭풍 경보: 상단 붉은 카운트다운, 환기창 위치 표시, 실내 먼지 */
+/* style.css의 전역 i{} 점 모양을 지운다 */
+.st-pips i,.st-drain i,.st-tags i{border-radius:0;animation:none}
+body.storm-on #hazard{display:none}
+.st{position:absolute;inset:0;pointer-events:none;font-family:var(--mono,ui-monospace,monospace)}
+.st[hidden]{display:none}
+.st.gone .st-bar{opacity:0;transition:opacity 2s}
+
+/* 상단 경보판 */
+.st-bar{position:absolute;left:50%;top:3.2%;translate:-50% 0;width:360px;padding:9px 16px 10px;text-align:center;
+ background:linear-gradient(#2a0c07ee,#160604ee);border:1px solid #e8694a88;box-shadow:0 0 0 1px #000,0 0 30px #e8694a44,inset 0 0 24px #e8694a22;
+ transition:background .6s,border-color .6s,box-shadow .6s}
+.st-bar:before,.st-bar:after{content:"";position:absolute;top:0;bottom:0;width:10px;background:repeating-linear-gradient(-50deg,#c9502c 0 6px,#140604 6px 12px);opacity:.8}
+.st-bar:before{left:0}.st-bar:after{right:0}
+.st-head{display:flex;align-items:center;justify-content:center;gap:9px;font-size:12px;letter-spacing:3px;color:#ffb08f}
+.st-head i{width:8px;height:8px;border-radius:50%;background:#e8694a;box-shadow:0 0 10px #e8694a;animation:st-led .6s steps(1) infinite}
+.st-head b{margin:0;font-weight:700}
+.st-wind{font-size:11px;letter-spacing:1px;color:#c98a72}
+@keyframes st-led{50%{opacity:.2}}
+.st-time{margin:3px 0 4px;font:700 44px/1 var(--mono,monospace);letter-spacing:2px;color:#ff7a57;text-shadow:0 0 16px #e8694acc,0 0 2px #000}
+.st.late .st-time{animation:st-late .5s steps(1) infinite}
+@keyframes st-late{50%{color:#ffd0bf;text-shadow:0 0 24px #ff4a2a}}
+.st-drain{height:4px;background:#3a120b;box-shadow:inset 0 1px 2px #000}
+.st-drain i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#b8402a,#ff7a57);box-shadow:0 0 8px #e8694a;transition:width .25s linear}
+.st-pips{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px;font-size:12px;letter-spacing:1px;color:#e8c0a8}
+.st-pips i{width:22px;height:9px;border:1px solid #e8694a;background:#1a0705;transition:background .2s,box-shadow .2s}
+.st-pips i.on{background:var(--amb,#eaa94c);border-color:var(--amb-hi,#ffd58f);box-shadow:0 0 10px #eaa94c}
+.st-n{margin-left:4px;color:var(--ink,#ece2cc)}
+.st.bump .st-bar{animation:st-bump .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes st-bump{30%{scale:1.05}}
+/* 성공: 호박색으로 가라앉음 / 실패: 셔터 경고 */
+.st.clear .st-bar{background:linear-gradient(#1f1608ee,#110c05ee);border-color:#eaa94c88;box-shadow:0 0 0 1px #000,0 0 24px #eaa94c33}
+.st.clear .st-bar:before,.st.clear .st-bar:after{background:repeating-linear-gradient(-50deg,#c9952c 0 6px,#16120c 6px 12px)}
+.st.clear .st-head{color:var(--amb-hi,#ffd58f)}.st.clear .st-head i{background:var(--life,#93d873);box-shadow:0 0 10px var(--life,#93d873);animation:none}
+.st.clear .st-time{color:var(--amb-hi,#ffd58f);text-shadow:0 0 14px #eaa94c88;animation:none}
+.st.clear .st-drain i{background:var(--amb,#eaa94c);box-shadow:none}
+.st.fail .st-time{color:#7a2a1c;text-shadow:none;animation:none}
+.st.fail .st-head{color:#ff8a66}
+
+/* 환기창 위치 표시 */
+.st-mk{position:absolute;left:0;top:0;--str:0deg;display:flex;flex-direction:column;align-items:center;gap:3px;translate:-999px -999px;transform:translate(-50%,-100%);
+ color:#ff9b7a;text-shadow:0 0 6px #000,0 0 10px #e8694a88;font-size:12px;letter-spacing:1px;text-align:center;white-space:nowrap}
+.st-mk b{order:3;font-size:16px;margin:0;animation:st-bob .9s ease-in-out infinite}
+.st-mk span{padding:3px 9px;background:#1a0705d0;border:1px solid #e8694a99;line-height:1.35}
+.st-mk small{font-size:10px;color:#c98a72;letter-spacing:1px}
+.st-mk em{font-style:normal;font-size:11px;color:var(--ink,#ece2cc)}
+@keyframes st-bob{50%{translate:0 4px}}
+.st-mk.off{transform:translate(-50%,-50%)}
+.st-mk.off b{order:0;rotate:var(--str);animation:none;font-size:20px}
+.st-mk.off span{font-size:11px}
+.st-mk.done{color:var(--amb-hi,#ffd58f);text-shadow:0 0 6px #000}
+.st-mk.done span{border-color:#eaa94c88;background:#16110ac8}
+.st-mk.done b{animation:none;opacity:0}
+.st-mk.done em{color:var(--life,#93d873)}
+.st-mk.done.off{display:none!important}
+.st-mk.hit span{animation:st-stamp .6s cubic-bezier(.3,1.7,.5,1)}
+@keyframes st-stamp{0%{scale:1.5;background:#eaa94c;color:#1a1207}}
+
+/* 잎 먼지: 실패 뒤 남는 상태 표시 */
+.st-leaf{display:none;position:absolute;left:50%;top:3.2%;translate:-50% 0;width:360px;margin-top:128px;padding:8px 14px;text-align:center;
+ background:linear-gradient(#2a2213ee,#17120ae8);border:1px solid #b9965a88;color:#e5cf9e;font-size:12px;letter-spacing:.5px;animation:st-in .5s ease-out both}
+.st-leaf b{display:block;font-size:13px;letter-spacing:3px;color:#d9b36a;margin:0 0 2px}
+.st-leaf small{display:block;color:#a9987c;margin-top:2px}
+@keyframes st-in{from{opacity:0;translate:-50% -8px}}
+.st.dusted .st-leaf{display:block}
+.st.dusted:not(.fail) .st-bar,.st.dusted.gone .st-bar{display:none}
+.st.dusted:not(.fail) .st-leaf,.st.dusted.gone .st-leaf{margin-top:0}
+.st-tags i{display:none;position:absolute;left:0;top:0;width:0;height:0;background:none;box-shadow:none;translate:-999px -999px;font-style:normal}
+/* 잎 위에 앉은 먼지: 얼룩덜룩한 누런 알갱이 원 + 작은 꼬리표 */
+.st-tags i:before{content:"";position:absolute;left:-70px;top:-50px;width:140px;height:100px;border-radius:50%;opacity:.85;
+ background:radial-gradient(circle at 20% 30%,#c9ad78 0 1.5px,transparent 2px) 0 0/9px 11px,radial-gradient(circle at 70% 60%,#b39765 0 1.2px,transparent 1.8px) 0 0/13px 7px,radial-gradient(ellipse,#a8895288,transparent 70%);
+ -webkit-mask:radial-gradient(ellipse,#000 40%,transparent 72%);mask:radial-gradient(ellipse,#000 40%,transparent 72%);animation:st-settle 2.5s ease-out both}
+.st-tags b{position:absolute;left:0;top:-62px;translate:-50% 0;margin:0;padding:2px 8px;white-space:nowrap;background:#2b2010dd;border:1px solid #b9965a99;color:#e5cf9e;font:600 10px var(--mono,monospace);letter-spacing:2px}
+.st-tags b:after{content:"";position:absolute;left:50%;top:100%;width:1px;height:14px;background:#b9965a99}
+@keyframes st-settle{from{opacity:0;scale:1.4}}
+.st.dusted .st-tags i{display:block}
+
+/* 화면 가장자리 붉은 경보 맥동 */
+.st-edge{position:fixed;inset:0;z-index:31;pointer-events:none;opacity:0;transition:opacity 1.5s;
+ box-shadow:inset 0 0 120px #c8301a70,inset 0 0 26px #e8694a50}
+.st-edge.on{animation:st-pulse 1.1s ease-in-out infinite}
+@keyframes st-pulse{0%,100%{opacity:.25}45%{opacity:.85}}
+/* 실내 먼지 안개(누런 갈색) + 알갱이 캔버스 */
+.st-haze{--stk:0;--sto:0;position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:opacity 1s;
+ background:radial-gradient(ellipse 80% 70% at 50% 50%,#b0905a calc(var(--stk)*0%),transparent 90%),linear-gradient(100deg,#8a6c3e,#b08c58 50%,#7a5f36);mix-blend-mode:multiply}
+.st-haze.on{opacity:calc(.08 + var(--stk)*.38)}
+.st-haze:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,#d6b98a,transparent 75%);mix-blend-mode:screen;opacity:calc(var(--stk)*.35)}
+.st-dust{position:fixed;inset:0;width:100%;height:100%;z-index:31;pointer-events:none}

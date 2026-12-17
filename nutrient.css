@@ -1,0 +1,60 @@
+/* 양액 배합: 낡은 계측 장비. 모달(#box) 안 #copy에 들어간다 */
+/* style.css의 전역 i{} 점 모양을 지운다 */
+.nb i{width:auto;border-radius:0;box-shadow:none;animation:none}
+#box:has(.nb){width:min(660px,94vw)}
+#copy:has(.nb){white-space:normal}
+.nb{margin-top:14px;font-family:var(--mono,ui-monospace,monospace);white-space:normal}
+.nb-meters{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px;border-radius:3px;
+ background:linear-gradient(170deg,#3a342b,#25211b 55%,#191713);box-shadow:inset 0 1px 0 #ffffff1c,inset 0 -2px 0 #000a,0 0 0 1px #000,0 6px 16px #0008}
+.nb-m{position:relative}
+.nb-dial{display:block;width:100%;height:auto}
+.nb-dial .face{fill:#e2d3ae;stroke:#0b0a08;stroke-width:3}
+.nb-dial .glass{fill:#fff0;stroke:#ffffff1e;stroke-width:1}
+.nb-dial .band{fill:none;stroke:#5f8f3e;stroke-width:7;opacity:.9}
+.nb-dial .ticks line{stroke:#2a2219;stroke-width:.7}.nb-dial .ticks line.big{stroke-width:1.6}
+.nb-dial .nums text{font:700 8px var(--mono,monospace);fill:#2a2219;text-anchor:middle}
+.nb-dial .name{font:800 14px var(--cond,sans-serif);fill:#2a2219;letter-spacing:1px}
+.nb-dial .unit{font:600 7px var(--mono,monospace);fill:#6a5a44;letter-spacing:1px}
+.nb-dial .ndl{transform-origin:80px 78px;rotate:var(--nbn,-60deg);transition:rotate .9s cubic-bezier(.25,1.7,.4,1)}
+.nb-dial .ndl line{stroke:#1a1410;stroke-width:1.6;stroke-linecap:round}
+.nb-dial .hub{fill:#2a2219;stroke:#8b7d66;stroke-width:1}
+/* 계기 아래 판독창 */
+.nb-read{display:flex;align-items:baseline;gap:9px;margin-top:8px;padding:5px 9px;background:#0b0805;box-shadow:inset 0 2px 5px #000,0 0 0 1px #3c3122}
+.nb-val{font:700 21px/1 var(--mono,monospace);color:var(--amb-hi,#ffd58f);text-shadow:0 0 9px #eaa94c77;min-width:3.2em}
+.nb-st{font-size:11px;padding:1px 6px;letter-spacing:1px;border:1px solid currentColor;color:var(--amb,#eaa94c)}
+.nb-st[data-w="0"]{color:var(--life,#93d873);text-shadow:0 0 8px #93d87388}
+.nb-st[data-w="1"]{color:#ff8a66;animation:nb-blink .5s steps(1) infinite}
+.nb-read small{margin-left:auto;font-size:10.5px;color:var(--mute,#a9987c);letter-spacing:.5px}
+@keyframes nb-blink{50%{opacity:.45}}
+
+/* 시약 선반 */
+.nb-rack{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:14px}
+#box .nb-btl{--nblv:1;--nbc:#e6a53c;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;margin:0;padding:10px 6px 8px;border-radius:2px;cursor:pointer;
+ background:linear-gradient(#17110a,#0b0805);border:1px solid #eaa94c55;color:var(--amb-hi,#ffd58f);box-shadow:inset 0 0 12px #eaa94c12,0 2px 0 #000;font:600 13px var(--mono,monospace);text-shadow:0 0 6px #eaa94c44}
+#box .nb-btl:hover:not(:disabled){border-color:var(--amb-hi,#ffd58f);background:linear-gradient(#22180c,#100b06)}
+#box .nb-btl:active:not(:disabled){translate:0 2px;box-shadow:inset 0 2px 5px #000}
+#box .nb-btl:disabled{cursor:not-allowed;opacity:.5;filter:grayscale(.7)}
+#box .nb-btl[data-k=b]{--nbc:#3fa89a}#box .nb-btl[data-k=acid]{--nbc:#c9503a}#box .nb-btl[data-k=water]{--nbc:#7fa9b6}
+.nb-btl b{font:700 14px var(--mono,monospace);margin:0;color:inherit}.nb-btl b em{font-style:normal;font-size:11px;color:var(--amb,#eaa94c)}
+.nb-btl small{font-size:10px;color:var(--mute,#a9987c);letter-spacing:.5px}
+.nb-left{font-size:11px;color:var(--ink,#ece2cc);margin-top:2px}
+/* 유리병: 액면 높이가 남은 양 */
+.nb-glass{position:relative;width:26px;height:42px;margin-bottom:4px;border:1.5px solid #c9bfa8aa;border-top:0;border-radius:3px 3px 6px 6px;background:#ffffff08;overflow:hidden}
+.nb-glass:before{content:"";position:absolute;left:6px;right:6px;top:-1px;height:6px;background:#5a4c38;border:1px solid #000}
+.nb-glass i{position:absolute;left:0;right:0;bottom:0;height:calc(80% * var(--nblv));background:linear-gradient(90deg,color-mix(in srgb,var(--nbc) 70%,#000),var(--nbc) 40%,color-mix(in srgb,var(--nbc) 75%,#000));box-shadow:0 0 10px var(--nbc);transition:height .5s}
+.nb-glass u{position:absolute;left:4px;top:8px;width:3px;height:26px;background:#ffffff30;border-radius:2px}
+/* 물 탱크: 눈금 달린 원통 */
+.nb-tank{position:relative;width:34px;height:42px;margin-bottom:4px;border:1.5px solid #8f9ea2aa;border-radius:4px;background:#0c1416;overflow:hidden}
+.nb-tank i{position:absolute;left:0;right:0;bottom:0;height:calc(100% * var(--nblv));background:linear-gradient(#7fa9b6aa,#3d6470);transition:height .5s}
+.nb-tank s{position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 6px,#ffffff30 6px 7px);text-decoration:none}
+.nb-btl.drip .nb-glass i,.nb-btl.drip .nb-tank i{animation:nb-slosh .5s ease-out}
+@keyframes nb-slosh{30%{transform:skewY(-6deg)}60%{transform:skewY(4deg)}}
+
+.nb-hint{margin-top:11px;padding:6px 10px;min-height:1.8em;font-size:12.5px;letter-spacing:.5px;color:#b8ab92;background:#0806048c;border-left:2px solid #6b5b40}
+.nb-hint.warn{color:#ffb08f;border-left-color:#e8694a}
+.nb-hint.good{color:var(--life,#93d873);border-left-color:var(--life,#93d873)}
+.nb-memo{margin-top:10px;padding:8px 12px 9px;font-size:13px;line-height:1.55;color:#2b2217;text-shadow:none;rotate:-.6deg;
+ background:linear-gradient(#e8dcbcee,#d8c9a2ee);box-shadow:0 3px 8px #0008}
+.nb-memo small{display:block;font-size:10px;letter-spacing:2px;color:#8b2d1a;margin-bottom:1px}
+.nb.ok .nb-meters{box-shadow:inset 0 1px 0 #ffffff1c,0 0 0 1px #000,0 0 26px #93d87333}
+.nb-done{margin-top:12px}
