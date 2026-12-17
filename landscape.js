@@ -58,10 +58,11 @@ export function landscape(scene) {
     }
   }
   // 주 배경: 사진 한 장을 눈높이 원통에 감는다 (지평선이 눈높이에 오도록)
-  const R=60,arc=Math.PI*10/9,span=1.5,tall=R*arc/span*9/16
+  const R=60,arc=Math.PI*10/9,span=2.1,tall=R*arc/span*9/16
   const photoMat=new THREE.MeshBasicMaterial({side:THREE.BackSide,fog:false,toneMapped:false,depthWrite:false,color:0xd8d2c4})
   const backdrop=new THREE.Mesh(new THREE.CylinderGeometry(R,R,tall,64,1,true,Math.PI-arc/2,arc),photoMat)
-  backdrop.position.set(0,1.6+tall*(640/1152-.5),0)
+  // 지평선을 눈높이보다 조금 내려 창 안에 폐허와 해가 함께 들어오게
+  backdrop.position.set(0,1.6-4.5+tall*(640/1152-.5),0)
   backdrop.renderOrder=-2
   new THREE.TextureLoader().load('/tex/wasteland.webp',map=>{
     map.colorSpace=THREE.SRGBColorSpace
@@ -75,7 +76,7 @@ export function landscape(scene) {
   // 지평선 먼지 안개: 사진 앞에 한 겹, 돌풍 때 짙어짐
   c=layer(64,512)
   c.fillStyle=gradient(0,512,'#b39d7700','#b39d775c','#b39d7790','#a08a6648','#a08a6600');c.fillRect(0,0,64,512)
-  const hazeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c.canvas),transparent:true,opacity:.35,depthWrite:false,fog:false,toneMapped:false})
+  const hazeMat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c.canvas),transparent:true,opacity:.12,depthWrite:false,fog:false,toneMapped:false})
   hazeMat.map.colorSpace=THREE.SRGBColorSpace
   const hazeWall=new THREE.Mesh(new THREE.PlaneGeometry(90,14),hazeMat)
   hazeWall.position.set(0,1.2,-24)
@@ -239,7 +240,7 @@ export function landscape(scene) {
   sheetMap.colorSpace=THREE.SRGBColorSpace
   sheetMap.wrapS=sheetMap.wrapT=THREE.RepeatWrapping
   sheetMap.repeat.set(3,1)
-  const sheet=new THREE.MeshBasicMaterial({map:sheetMap,transparent:true,opacity:.55,depthWrite:false,fog:false,toneMapped:false})
+  const sheet=new THREE.MeshBasicMaterial({map:sheetMap,transparent:true,opacity:.3,depthWrite:false,fog:false,toneMapped:false})
   const veil=new THREE.Mesh(new THREE.PlaneGeometry(60,9),sheet)
   veil.position.set(0,2.2,-9.5)
   scene.add(veil)
@@ -269,13 +270,13 @@ export function landscape(scene) {
     const u=(t-gStart)/gLen,gust=u>0&&u<1?Math.sin(u*Math.PI)**2:0
     sheetMap.offset.x=(sheetMap.offset.x+.0006+gust*.004)%1
     sheetMap.offset.y=Math.sin(t*.13)*.04
-    sheet.opacity=.45+gust*.45
+    sheet.opacity=.22+gust*.55
     if(t>boltAt){bolt=t;boltAt=t+9+rand()*25}
     const flash=t-bolt<.32?Math.max(0,Math.sin((t-bolt)*60))*(1-(t-bolt)/.32):0
     const light=1-gust*.32
-    far?.color.setScalar((far===photoMat?.85:1)*(light+flash*.4))
+    far?.color.setScalar((far===photoMat?.86:1)*(light+flash*.4))
     near?.color.setScalar(light*.96+flash*.12)
-    hazeMat.opacity=.3+gust*.5
+    hazeMat.opacity=.1+gust*.45
     dust.material.opacity=.45+gust*.35
   }
 }
