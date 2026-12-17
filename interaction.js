@@ -106,7 +106,11 @@ export function holdAction(button, onComplete, onProgress) {
   }
 
   function release(source) {
-    if (active && active.source === source) stop(true);
+    // 프레임이 늦어 마지막 tick 전에 뗐어도 시간을 다 채웠으면 완료로 본다
+    if (active && active.source === source) {
+      if (performance.now() - active.start >= active.duration && isShown(button) && !inputBlocked()) finish();
+      else stop(true);
+    }
     if (!active && (source === 'pointer' || source === 'key')) done = false;
   }
 

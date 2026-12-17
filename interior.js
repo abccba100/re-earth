@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {weather} from './weather.js'
 
 // The long axis of a panel texture is vertical on a wall and fore/aft on the floor.
 export function interior(scene) {
@@ -86,8 +87,8 @@ export function interior(scene) {
     img.src='/tex/'+photo+'.webp'
     return new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.008,roughness:.73,metalness:metal?.24:.05})
   }
-  const paint=(color,metalness=.24)=>new THREE.MeshStandardMaterial({color,roughness:.56,metalness})
-  const iron=paint(0x414749),dark=paint(0x171e22),silver=paint(0x929691,.48),ivory=paint(0xccc2a7,.1),orange=paint(0xda6221)
+  const paint=(color,metalness=.24)=>weather(new THREE.MeshStandardMaterial({color,roughness:.56,metalness}))
+  const iron=paint(0x414749),dark=paint(0x171e22),silver=paint(0x929691,.48),ivory=paint(0xccc2a7,.1),orange=paint(0xb4552a)
   const lamp=new THREE.MeshBasicMaterial({color:0xffecd0})
   const amber=new THREE.MeshBasicMaterial({color:0xff983e})
   const floor=panel('#60696a','deck'),wall=panel('#d5cdb8','wall','07'),plain=panel('#c7bfa9','plain')

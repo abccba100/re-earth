@@ -19,6 +19,10 @@ import {createFocus} from './focus.js'
 const {camera,draw,effect,interactables,poke}=init()
 const focus=createFocus(camera,interactables)
 let looked=null
+// 조준점 아래 작은 글씨: 목표가 아닌 물체를 보고 있을 때 이름과 살펴보기 안내
+const lookTip=document.createElement('div');lookTip.id='looktip';lookTip.hidden=true
+lookTip.style.cssText='position:absolute;left:50%;top:calc(50% + 18px);translate:-50% 0;font:600 12px/1.4 ui-monospace,Menlo,monospace;letter-spacing:1px;color:#eaa94c;background:#0e0c09d0;padding:2px 8px;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none'
+document.getElementById('hud').append(lookTip)
 const goalKey=()=>goal(s,s.elapsed)[0]
 const storage='re-earth.01'
 let s=start(),canSave=true
@@ -78,12 +82,24 @@ function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 �
 $('boot').onclick=()=>$('boot').hidden=true;$('play').onclick=launch;$('pause').onclick=menu;$('help').onclick=help
 const target=()=>points[goal(s,s.elapsed)[0]]
 const distance=()=>Math.hypot(target()[0]-camera.position.x,target()[2]-camera.position.z)
+// 목표가 화면 가운데 쪽(deg도 안)에 있는지. flat이면 위아래는 무시하고 좌우 방향만 본다
+const fwd=new T.Vector3(),toGoal=new T.Vector3()
+const facing=(deg,flat)=>{
+ const [x,y,z]=target();camera.getWorldDirection(fwd);toGoal.set(x,y,z).sub(camera.position)
+ if(flat)fwd.y=toGoal.y=0
+ return fwd.normalize().dot(toGoal.normalize())>Math.cos(deg*Math.PI/180)
+}
+// 화분이 놓인 종자 은행·위의 재배등은 화분과 한 몸처럼 취급: 화분 쪽을 보고 있으면 화분 행동이 우선
+const holders=['bench','lamp']
 const near=()=>{
- // 바라보는 물체가 있으면 그것이 목표일 때만 행동 가능 (다른 물체는 살펴보기)
- if(!auto&&looked)return looked.key===goalKey()
- const [x,,z]=target(),p=camera.position
- const yaw=ctl.view.yaw
- return distance()<2.35&&!auto&&((p.x-x)*Math.sin(yaw)+(p.z-z)*Math.cos(yaw)>0)
+ if(auto)return false
+ if(looked?.key===goalKey())return true
+ const [x,,z]=target(),p=camera.position,yaw=ctl.view.yaw
+ if(distance()>=2.35||(p.x-x)*Math.sin(yaw)+(p.z-z)*Math.cos(yaw)<=0)return false
+ // 조준에 걸린 게 없으면 목표가 시야 50도 안, 받침·조명이면 좌우 25도 안, 다른 물체(옆 화분 등)면 28도 안일 때 목표 행동 우선
+ if(!looked)return facing(50)
+ if(holders.includes(looked.key)&&['pot','left','right'].includes(goalKey()))return facing(25,true)
+ return facing(28)
 }
 function fuseBoard(){
  const circuits=[['산소 공급',35,true],['정수 장치',20,true],['폐쇄 구역 난방',25,true],['재배등',30,false]]
@@ -140,7 +156,7 @@ function perform(solved=false){
 function finish(){modal('CHAPTER 01　/　COMPLETE','첫 번째 생명','“당신이 이 기록을 듣고 있다면 첫 번째 식물이 자란 거군요. 이제 나무를 키워 주세요. 언젠가는 우리도 다시 하늘 아래에서 숨을 쉴 수 있도록.”\n\n온실이 열렸습니다. 이번 프롤로그는 여기까지입니다.',[['벙커 둘러보기'],['다시 시작',reset]])}
 holdAction($('action'),()=>{holding=0;perform()},f=>{
  hold(f)
- if(f===0&&holding<.75&&holding>0&&!box.open)say('행동 버튼이나 E 키를 표시가 가득 찰 때까지 눌러 주세요.',3)
+ if(f===0&&holding<.75&&holding>0&&!box.open&&near())say('행동 버튼이나 E 키를 표시가 가득 찰 때까지 눌러 주세요.',3)
  holding=f;$('action').style.setProperty('--fill',f===1?'0%':100*f+'%')
 })
 $('pin').onclick=()=>{auto=true}
@@ -148,7 +164,8 @@ addEventListener('keydown',e=>{
  if(!playing||box.open||e.repeat)return
  if(!$('boot').hidden){$('boot').hidden=true;return}
  keys[e.code]=true
- if(e.code==='KeyE')examine()
+ // E는 행동 버튼이 떠 있으면 행동만, 없을 때만 살펴보기 (한 번 누름에 둘 다 일어나지 않게)
+ if(e.code==='KeyE'&&!e.defaultPrevented&&$('action').hidden)examine()
  if(e.code==='Escape'){e.preventDefault();menuAt=performance.now();$('hud').classList.remove('clean');menu()}
  if(e.code==='KeyJ')journal()
  if(e.code==='KeyH')$('hud').classList.toggle('clean')
@@ -160,15 +177,19 @@ addEventListener('blur',()=>{keys={};ctl.stop();if(playing)save()})
 addEventListener('pagehide',()=>{if(playing)save()})
 // 목표가 아닌 물체를 살펴보기: EVO가 한마디 하고 물체가 살짝 반응
 function examine(){
- if(!looked||looked.key===goalKey())return false
+ if(!looked||looked.key===goalKey()||near())return false
  focus.poke(looked.key);say(focus.examine(looked.key,s),4)
  const pi=['pot','left','right'].indexOf(looked.key)
  if(pi>=0){poke(pi,clock,.7);sound('poke')}else sound('click')
  return true
 }
 const canvas=document.querySelector('canvas')
-canvas.addEventListener('mousedown',e=>{if(e.button===0&&ctl.locked&&playing&&!box.open)examine()})
-const pick=()=>{auto=true;sound('click')},aimV=new T.Vector3()
+canvas.addEventListener('mousedown',e=>{if(e.button===0&&ctl.locked&&playing&&!box.open&&!aimed())examine()})
+// 목표 클릭: 멀면 걸어가고, 이미 앞이면 즉시 행동은 바로 하고 길게 누르는 행동은 E를 안내
+const pick=()=>{
+ if(near()){if(!$('action').dataset.hold)perform();else say('E 키를 표시가 가득 찰 때까지 길게 눌러 주세요.',3);return}
+ auto=true;sound('click')
+},aimV=new T.Vector3()
 // 시점 고정 중 화면 가운데 점이 목표 근처인지
 const aimed=()=>{
  if(!$('boot').hidden||auto)return false
@@ -229,6 +250,8 @@ function ui(){
   $('action').innerHTML='<kbd>E</kbd> '+caption+(hold?' <em>길게</em>':'')
  }
  $('dot').classList.toggle('aim',ctl.locked&&aimed())
+ const tip=looked&&looked.key!==key&&$('action').hidden&&!box.open?looked.name+'　·　E 살펴보기':''
+ if(lookTip.textContent!==tip){lookTip.textContent=tip;lookTip.hidden=!tip}
  $('loot').hidden=clock>lootUntil
  refreshItems()
  $('task').textContent=grow?['발아 준비','새싹','성장','개화','결실'][Math.floor(g*5)]+'　'+Math.floor(g*100)+'%'+(fast?'　×20':''):s.done?'온실 개방 완료':task
@@ -257,3 +280,4 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 frame(last);label()
+window.__fx={focus,interactables,camera};window.__re=()=>({looked:looked?.key||null,goal:goalKey(),near:near(),auto,fast,locked:ctl.locked,pos:camera.position.toArray().map(v=>+v.toFixed(2)),yaw:+ctl.view.yaw.toFixed(2),pitch:+ctl.view.pitch.toFixed(2),step:s.step,el:+s.elapsed.toFixed(1)})//QA-TEMP

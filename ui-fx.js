@@ -93,3 +93,68 @@ if(words){
  })
  obs.observe(words,{childList:true,characterData:true,subtree:true})
 }
+
+// ── 모달: 벙커 현장 단말기 (금속 베젤 + 호박색 CRT 화면) ──
+// main.js는 #tag #heading #copy #buttons #closeBox를 id로만 찾으므로 화면 틀(.scr)로 옮겨 감싸도 된다.
+const box=$('box')
+if(box){
+ const scr=document.createElement('div');scr.className='scr'
+ scr.append(...box.childNodes)
+ const top=document.createElement('div');top.className='bz-top'
+ top.innerHTML='<span class="stencil">FIELD TERMINAL ─ T-07</span><span class="led"></span>'
+ const bot=document.createElement('div');bot.className='bz-bot'
+ bot.innerHTML='<span class="tape"></span><span class="stencil">SN 07-2291 ─ 정비 4회</span><span class="grill"></span>'
+ const screws=['tl','tr','bl','br'].map(k=>{const s=document.createElement('i');s.className='screw '+k;return s})
+ const wm=document.createElement('div');wm.className='wm';wm.innerHTML='<span></span><i></i><u></u>'
+ box.append(top,scr,bot,...screws)
+ const kinds=[['BUNKER','menu'],['FIELD GUIDE','help'],['ARCHIVE','journal'],['FIELD KIT','kit'],['POWER','power'],['RESET','reset'],['CHAPTER','complete']]
+ const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])
+ // 전력 계기: #watts 글자를 읽어 막대·바늘을 움직인다(#board는 매번 다시 그려지므로 그 바깥에 둔다)
+ function meter(){
+  const w=$('watts');if(!w)return
+  if(wm.parentNode!==w.parentNode)w.after(wm)
+  const n=parseFloat(w.textContent)||0,over=n>100
+  wm.style.setProperty('--w',Math.min(1,n/130))
+  box.classList.toggle('over',over)
+  const t=over?'과부하':'정격',sp=wm.querySelector('span')
+  if(sp.textContent!==t)sp.textContent=t // 같은 값이면 건드리지 않음(관찰자 무한 반복 방지)
+ }
+ function dress(){
+  const tag=$('tag').textContent
+  const kind=(kinds.find(([k])=>tag.includes(k))||[,'menu'])[1]
+  box.dataset.kind=kind
+  box.classList.remove('over')
+  const copy=$('copy')
+  if(kind==='journal'&&!copy.querySelector('.stamp')){
+   // 손상된 기록 인쇄물: 머리 도장 + 지워진 줄
+   const parts=copy.textContent.split('\n\n')
+   copy.innerHTML='<span class="stamp">REC 07-A ─ 인쇄 2314.04.17 03:12 ─ 손상 섹터 3</span>'
+    +parts.map((t,i)=>'<span class="para">'+esc(t)+'</span>'+(i===1?'<span class="redact">█████ ███ ██████ ████ ███</span><span class="lost">[ 판독 불가 ─ 자기 매체 손상 ]</span>':'')).join('')
+  }
+  if(kind==='complete'&&!copy.querySelector('.tx')){
+   // 송신 기록: 머리줄 + 음성 파형 + 송신 결과
+   const bars=Array.from({length:44},(_,i)=>'<i style="--h:'+(.25+Math.abs(Math.sin(i*1.7)*Math.cos(i*.37))*.75).toFixed(2)+';--d:-'+(i*.07%1).toFixed(2)+'s"></i>').join('')
+   copy.insertAdjacentHTML('afterbegin','<span class="tx"><b>TX ─ BUNKER 07 → 전 주파수</b><em>2314.04.17 · 첨부 음성 07-A 한이솔 (2187.03.05)</em><span class="wave">'+bars+'</span></span>')
+   copy.insertAdjacentHTML('beforeend','<span class="txe">■ 송신 완료 ─ 응답 벙커 0 ─ 6시간 뒤 자동 재송신</span>')
+  }
+  if(kind==='power')meter()
+  // 첫 단말기 키에 초점(Enter로 바로 누름). 잠긴 키는 건너뛴다.
+  const first=[...$('buttons').children].find(b=>!b.disabled)
+  if(first&&document.activeElement?.id==='closeBox')first.focus()
+ }
+ new MutationObserver(()=>{if(box.open)dress()}).observe(box,{attributes:true,attributeFilter:['open']})
+ new MutationObserver(()=>{if(box.open&&box.dataset.kind==='power')meter()}).observe(scr,{childList:true,subtree:true,characterData:true})
+ // 닫힐 때: 화면이 가로줄로 접히며 꺼지는 잔상(대화창 자체는 즉시 닫힌다)
+ let rect=null
+ const keep=()=>{if(box.open)rect=box.getBoundingClientRect()}
+ new ResizeObserver(keep).observe(box)
+ box.addEventListener('close',()=>{
+  if(calm.matches||!rect)return
+  requestAnimationFrame(()=>{
+   if(box.open)return // 곧바로 다른 창이 열림
+   const g=document.createElement('div');g.className='crt-off'
+   Object.assign(g.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'})
+   document.body.append(g);setTimeout(()=>g.remove(),240)
+  })
+ })
+}

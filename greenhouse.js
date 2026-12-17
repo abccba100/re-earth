@@ -1,11 +1,12 @@
 import * as T from 'three'
+import {weather} from './weather.js'
 
 export function greenhouse(scene){
  const room = new T.Group()
  scene.add(room)
  const batches=new Map(), box=new T.BoxGeometry(), tube=new T.CylinderGeometry(1,1,1,20)
- const iron=0x343f40,dark=0x192427,cream=0xcac4ac,silver=0x889699,clay=0xbf5d36
- const glow=new T.MeshBasicMaterial({color:0xf1e8cf}),failing=new T.MeshBasicMaterial({color:0xf1e8cf})
+ const iron=0x343a38,dark=0x191f1f,cream=0xa89f86,silver=0x7d8582,clay=0xa2512f
+ const glow=new T.MeshBasicMaterial({color:0xd9c9a2}),failing=new T.MeshBasicMaterial({color:0xd9c9a2})
  const lime=new T.MeshBasicMaterial({color:0x9fffd5})
  function put(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,shape=box){
    const k=shape===box?'box':'tube'
@@ -41,7 +42,7 @@ export function greenhouse(scene){
  const dirt=ctx.createLinearGradient(0,700,0,1024);dirt.addColorStop(0,'#4a3c2b00');dirt.addColorStop(1,'#4a3c2b88')
  ctx.fillStyle=dirt;ctx.fillRect(0,700,1024,324)
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
- const glass=new T.MeshBasicMaterial({map})
+ const glass=new T.MeshBasicMaterial({map,color:0xa49a86})
  put(glass,0,4.07,9,6.2,.1,6.2)
  for(let i=0;i<=6;i++){
    put(iron,0,3.96,6+i,6,.12,.09)
@@ -76,7 +77,7 @@ export function greenhouse(scene){
    for(let j=0;j<3;j++){
      cyl(j===1?clay:iron,2.74*s,2.57+j*.21,9,.082,5.9,Math.PI/2)
      const z=6.95+j*2
-     cyl(0x497c7a,2.53*s,1.29,z,.35,2.02)
+     cyl(0x4b5c56,2.53*s,1.29,z,.35,2.02)
      for(const y of [.32,.6,1.94,2.23])cyl(iron,2.53*s,y,z,.385,.15)
      cyl(lime,2.53*s,1.83,z,.362,.027)
      put(silver,s*2.48,2.08,z,.095,3.8,.09)
@@ -87,7 +88,7 @@ export function greenhouse(scene){
      put(iron,s*2.5,3.34,z,.14,1.21,.12,0,0,s*.8)
      const sag=.54+rand()*.76
      const curve=new T.QuadraticBezierCurve3(new T.Vector3(s*.15,3.76,z),new T.Vector3(s*.8,3.7-sag*2,z-.24),new T.Vector3(s*1.7,3.76,z))
-     const cable=new T.Mesh(new T.TubeGeometry(curve,22,.017,6,false),new T.MeshStandardMaterial({color:j%2?clay:dark}))
+     const cable=new T.Mesh(new T.TubeGeometry(curve,22,.017,6,false),weather(new T.MeshStandardMaterial({color:j%2?clay:dark})))
      room.add(cable)
    }
  }
@@ -100,7 +101,7 @@ export function greenhouse(scene){
  cyl(iron,0,1.14,11,.22,.16)
  cyl(0x35281c,0,1.227,11,.19,.025)
  for(const [c,shapes] of batches){
-   const mat=c.isMaterial?c:new T.MeshStandardMaterial({color:c,roughness:.61,metalness:.18})
+   const mat=c.isMaterial?c:weather(new T.MeshStandardMaterial({color:c,roughness:.61,metalness:.18}))
    for(const [key,items] of Object.entries(shapes)){
      if(!items.length)continue
      const mesh=new T.InstancedMesh(key==='box'?box:tube,mat,items.length)

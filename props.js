@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { weather } from './weather.js'
 
 export function props(scene) {
   const batches = new Map()
-  const ink=0x252c30, shell=0xe0d5b9, steel=0x738186, orange=0xe66925, black=0x0e1519, rust=0xb45131
+  // 127년 묵은 장비: 크림색·주황은 바래고 때가 탄 쪽으로
+  const ink=0x262a2b, shell=0xb9ad92, steel=0x6f7674, orange=0xb95a2b, black=0x0e1315, rust=0x9c4a2e
   const glow = color => new THREE.MeshBasicMaterial({color})
-  const cyan=glow(0x80fff1), amber=glow(0xffad43)
+  const cyan=glow(0x5fbfb2), amber=glow(0xe8973a)
   const lamp=glow(0x635f58), live=glow(0xff6134)
   const pivot = new THREE.Object3D()
   // 상호작용 대상별로 메시를 따로 묶는다 (재질은 공유)
@@ -120,7 +122,7 @@ export function props(scene) {
   cabinet(-2,true,2.16,'H₂O   /   RECYCLER')
   for(const i of [-1,1]){
     const x=i*.59
-    cyl(0x207c85,x,1.3,.31,.245,1.77)
+    cyl(0x34595a,x,1.3,.31,.245,1.77)
     for(const y of [.47,.78,1.97,2.16])cyl(steel,x,y,.31,.262,.1)
     for(let k=0;k<9;k++)box(k<6?cyan:ink,x,1+k*.1,.553,.088,.047,.02)
     hose(steel,.046,[x,2.21,.31],[x,2.31,.34],[i*.15,2.29,.36],[0,2.05,.32])
@@ -214,7 +216,7 @@ export function props(scene) {
   function flush(target){
     for(const [key,list] of batches){
     if(!mats.has(key))mats.set(key,key.isMaterial?key:new THREE.MeshStandardMaterial({color:key,roughness:.61,metalness:key===steel?.5:.1}))
-    const material=mats.get(key)
+    const material=weather(mats.get(key),{amount:.95,fade:.45})
     const mesh=new THREE.Mesh(mergeGeometries(list),material)
     mesh.castShadow=mesh.receiveShadow=!material.isMeshBasicMaterial
     target.add(mesh)
