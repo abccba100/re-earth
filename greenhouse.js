@@ -5,7 +5,7 @@ export function greenhouse(scene){
  scene.add(room)
  const batches=new Map(), box=new T.BoxGeometry(), tube=new T.CylinderGeometry(1,1,1,20)
  const iron=0x343f40,dark=0x192427,cream=0xcac4ac,silver=0x889699,clay=0xbf5d36
- const glow=new T.MeshBasicMaterial({color:0xfff4de})
+ const glow=new T.MeshBasicMaterial({color:0xf1e8cf}),failing=new T.MeshBasicMaterial({color:0xf1e8cf})
  const lime=new T.MeshBasicMaterial({color:0x9fffd5})
  function put(color,x,y,z,w,h,d,rx=0,ry=0,rz=0,shape=box){
    const k=shape===box?'box':'tube'
@@ -20,13 +20,26 @@ export function greenhouse(scene){
  const canvas=document.createElement('canvas')
  canvas.width=1024;canvas.height=1024
  const ctx=canvas.getContext('2d')
+ // 흐린 유리: 바깥은 먼지 하늘, 안쪽은 결로·물때·바닥 쪽 흙먼지
  const grad=ctx.createLinearGradient(0,0,0,1024)
- grad.addColorStop(0,'#99c8ce');grad.addColorStop(.68,'#ffeac0');grad.addColorStop(1,'#ffcf93')
+ grad.addColorStop(0,'#6d6a5e');grad.addColorStop(.6,'#9a9078');grad.addColorStop(1,'#7c6d55')
  ctx.fillStyle=grad;ctx.fillRect(0,0,1024,1024)
- for(let i=0;i<2200;i++){
-   ctx.fillStyle=rand()>.4?'#8b673e17':'#ffffff31'
-   ctx.fillRect(rand()*1024,rand()*1024,rand()*5,rand()**4*115)
+ for(let i=0;i<1400;i++){
+   const x=rand()*1024,y=rand()*1024,r=rand()**3*7+.6
+   ctx.fillStyle=rand()>.5?'#e8e4d42a':'#3b352c22'
+   ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()
  }
+ for(let i=0;i<160;i++){
+   const x=rand()*1024,y=rand()*700,l=rand()**2*320+20
+   const g=ctx.createLinearGradient(0,y,0,y+l);g.addColorStop(0,'#f4f0e033');g.addColorStop(1,'#f4f0e000')
+   ctx.fillStyle=g;ctx.fillRect(x,y,1.5+rand()*2,l)
+ }
+ for(let i=0;i<900;i++){
+   ctx.fillStyle=rand()>.4?'#4a3b2a1e':'#2a241d18'
+   ctx.fillRect(rand()*1024,1024-rand()**2*380,rand()*9,rand()*4)
+ }
+ const dirt=ctx.createLinearGradient(0,700,0,1024);dirt.addColorStop(0,'#4a3c2b00');dirt.addColorStop(1,'#4a3c2b88')
+ ctx.fillStyle=dirt;ctx.fillRect(0,700,1024,324)
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
  const glass=new T.MeshBasicMaterial({map})
  put(glass,0,4.07,9,6.2,.1,6.2)
@@ -56,7 +69,7 @@ export function greenhouse(scene){
      put(dark,s*1.21,1,z,.014,.18,.28)
      put(cream,s*1.2,1.03,z,.018,.096,.24)
      put(iron,s*1.7,2.54,z,.93,.15,.77)
-     put(glow,s*1.7,2.453,z,.84,.02,.65)
+     put(s>0&&j===3?failing:glow,s*1.7,2.453,z,.84,.02,.65)
      for(let k=-1;k<=1;k++) put(dark,s*1.7,2.43,z+k*.19,.89,.028,.022)
      for(let k=0;k<2;k++)cyl(silver,s*(1.4+k*.55),3.27,z,.014,1.36)
    }
@@ -97,6 +110,11 @@ export function greenhouse(scene){
  room.visible=false
  return (state,time)=>{
    room.visible=!!state.done
+   if(room.visible){
+    // 수명이 다한 형광등 하나: 대부분 켜져 있다가 가끔 떨림
+    const f=(time%7.3)<.7&&Math.sin(time*47)*Math.sin(time*13)>.15||(time%17)<.12
+    failing.color.setScalar(f?.18:.92)
+   }
    if(room.visible)lime.color.setScalar(.8+.16*Math.sin(time*2)).multiply(new T.Color(0x7bffd9))
  }
 }

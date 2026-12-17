@@ -1,0 +1,140 @@
+/* 벙커 장비 테마: 낡은 호박색 인광 단말기. 초록(--life)은 식물·생명에만 쓴다. */
+body{
+ --amb:#eaa94c;--amb-hi:#ffd58f;--amb-dim:#b98e55;--ink:#ece2cc;--mute:#a9987c;--warn:#e8694a;--life:#93d873;
+ --bg:#0e0c09e0;--bg-solid:#14110d;--hair:#eaa94c2e;
+ --mono:'SF Mono',ui-monospace,Menlo,'Apple SD Gothic Neo',monospace;
+ --cond:'DIN Condensed','Bahnschrift SemiCondensed','Arial Narrow','Apple SD Gothic Neo',sans-serif;
+ --lime:var(--amb);
+ /* 모서리 꺾쇠 + 가는 테 */
+ --brk:linear-gradient(var(--amb),var(--amb)) 0 0/9px 1px no-repeat,linear-gradient(var(--amb),var(--amb)) 0 0/1px 9px no-repeat,
+  linear-gradient(var(--amb),var(--amb)) 100% 0/9px 1px no-repeat,linear-gradient(var(--amb),var(--amb)) 100% 0/1px 9px no-repeat,
+  linear-gradient(var(--amb),var(--amb)) 0 100%/9px 1px no-repeat,linear-gradient(var(--amb),var(--amb)) 0 100%/1px 9px no-repeat,
+  linear-gradient(var(--amb),var(--amb)) 100% 100%/9px 1px no-repeat,linear-gradient(var(--amb),var(--amb)) 100% 100%/1px 9px no-repeat;
+ background:#0a0907;color:var(--ink);font-family:var(--mono);
+}
+/* 화면 색보정: 채도를 빼고 먼지 낀 누런 톤 */
+#world canvas{filter:saturate(.7) sepia(.14) contrast(1.07) brightness(.94)}
+
+/* 바이저: 비네트 + 가장자리 얼룩 */
+#shade{background:
+ radial-gradient(ellipse 40% 30% at 6% 92%,#2a1f1255,transparent 70%),
+ radial-gradient(ellipse 22% 18% at 94% 8%,#30251755,transparent 70%),
+ radial-gradient(ellipse 14% 10% at 78% 88%,#c8b49014,transparent 70%),
+ radial-gradient(ellipse 9% 6% at 18% 14%,#d9c7a010,transparent 70%),
+ radial-gradient(ellipse at center,transparent 48%,#050403b8 100%)}
+/* 주사선 + 잡음 (아주 옅게) */
+body:after{content:"";position:fixed;inset:-50%;z-index:40;pointer-events:none;opacity:.075;
+ background:repeating-linear-gradient(0deg,#000 0 1px,transparent 1px 3px),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+ animation:grain .9s steps(5) infinite}
+@keyframes grain{20%{translate:-3% 2%}40%{translate:2% -4%}60%{translate:-4% -1%}80%{translate:3% 3%}}
+
+/* ── 공통 ── */
+small,header,footer,#items,#keys,#progress{font-family:var(--mono)}
+small{color:var(--amb-dim);text-transform:uppercase}
+span{color:var(--amb)}
+strong{color:var(--amb-hi)}
+svg{color:var(--life)}
+i{background:var(--warn);box-shadow:0 0 8px var(--warn);border-radius:0;animation:rec 1.6s steps(1) infinite}
+@keyframes rec{50%{opacity:.15}}
+button{border-radius:1px;font-family:var(--mono);letter-spacing:.04em;color:#1b1307;background:var(--amb)}
+.ghost{background:#0e0c09cc;color:var(--ink);border:1px solid #eaa94c66}
+button:focus-visible{outline:2px solid var(--amb-hi)}
+kbd{font-family:var(--mono);border-radius:1px}
+
+/* ── 타이틀: 복구된 기록 영상 ── */
+#title{background:linear-gradient(90deg,#090806ee,#09080680 44%,transparent 78%),linear-gradient(0deg,#090806b0,transparent 28%),linear-gradient(180deg,#090806a0,transparent 20%)}
+#title:before{content:"";position:absolute;left:0;right:0;height:14%;top:-20%;pointer-events:none;
+ background:linear-gradient(180deg,transparent,#d8c49a0c 40%,#d8c49a18 50%,#d8c49a0c 60%,transparent);animation:roll 9s linear infinite}
+@keyframes roll{to{top:110%}}
+header{color:var(--amb);gap:12px}
+header svg{width:28px;height:28px}
+#title main small{color:var(--amb)}
+h1{font-family:var(--cond);font-weight:700;letter-spacing:.02em;color:#e9dfc8;position:relative;
+ font-size:clamp(64px,10vw,168px);margin:18px 0 6px;
+ text-shadow:2px 0 #b2412d66,-2px 0 #5c8f8a40,0 0 26px #eaa94c26}
+h1 span{color:var(--amb)}
+h1:after{content:attr(data-text);position:absolute;inset:0;color:#e9dfc8;clip-path:inset(54% 0 36% 0);translate:-7px 0;opacity:0;
+ text-shadow:3px 0 #b2412d88}
+#title.tear h1:after{opacity:1}
+#title.tear h1{translate:2px 0}
+p{color:#d9ceb6;font-family:'Apple SD Gothic Neo',var(--mono);border-left:1px solid var(--hair);padding-left:16px}
+#play{background:var(--amb);color:#1b1307;font-weight:700}
+#play:disabled{background:#3a2f20;color:var(--amb-dim)}
+footer{color:var(--mute)}
+#log{position:absolute;right:7%;bottom:calc(6% + 44px);text-align:right;font:12px/1.9 var(--mono);color:var(--mute);letter-spacing:1px;white-space:pre}
+#log em{font-style:normal;color:var(--warn)}
+#log b{margin:0;color:var(--amb)}
+#lost{position:absolute;left:0;right:0;top:46%;height:34px;display:none;align-items:center;padding-left:7%;
+ font:600 12px var(--mono);letter-spacing:3px;color:var(--amb-hi);background:repeating-linear-gradient(90deg,#d8c49a22 0 2px,transparent 2px 5px),#0b0a0880;pointer-events:none}
+#title.lost #lost{display:flex}
+#title.lost main{opacity:.55;filter:blur(.6px)}
+
+/* ── 깨어남 화면: 단말기 부팅 ── */
+#boot{background:#080706;color:var(--amb)}
+#boot>div{font-family:var(--mono);text-shadow:0 0 8px #eaa94c55}
+#boot h2{font-family:var(--cond);font-size:58px;color:var(--amb-hi);letter-spacing:.04em}
+#boot hr{background:var(--amb);height:1px}
+#boot small{color:var(--amb-dim)}
+
+/* ── HUD ── */
+#hud{text-shadow:0 1px 3px #000,0 0 8px #0009}
+#mission,#stats,#dialog,#hazard{background:var(--brk),linear-gradient(#eaa94c08,#eaa94c03),var(--bg);border:1px solid var(--hair);border-radius:0;backdrop-filter:blur(3px) saturate(.6)}
+#mission{border-left:1px solid var(--hair);border-radius:0}
+#mission small:first-child{color:var(--amb)}
+#task{color:var(--ink);font-family:'Apple SD Gothic Neo',var(--mono)}
+#progress{color:var(--mute)}
+#track{background:repeating-linear-gradient(90deg,#eaa94c30 0 6px,transparent 6px 8px);height:4px}
+#meter{background:repeating-linear-gradient(90deg,var(--life) 0 6px,transparent 6px 8px);box-shadow:0 0 6px #93d87355}
+#stats{border-radius:0}
+#stats small{color:var(--amb-dim)}
+#oxygen,#power{color:var(--amb-hi);font-weight:600}
+#oxygen.drop{color:transparent;position:relative}
+#oxygen.drop:after{content:"--.-";position:absolute;left:0;color:var(--warn)}
+#oxygen.dim{opacity:.45}
+#hazard{left:50%;top:4%;transform:translateX(-50%);padding:7px 16px;font:12px/1.55 var(--mono);color:var(--mute);letter-spacing:1px;min-width:300px;text-align:center;white-space:nowrap}
+#hazard b{display:block;margin:0;color:var(--amb-dim);font-weight:400;font-size:11px;letter-spacing:3px}
+#hazard span{color:var(--ink);font-size:14px}
+#hazard em{font-style:normal;color:var(--warn)}
+#hazard.off span{color:var(--mute)}
+#items:not(:empty),#loot{background:var(--brk),var(--bg);border:1px solid var(--hair);border-radius:0;color:var(--ink)}
+#items span{color:var(--ink)}
+#loot:not([hidden]){color:var(--amb-hi);font-family:var(--mono)}
+#pause{background:var(--brk),var(--bg);border:1px solid var(--hair);color:var(--amb);border-radius:0}
+#pin{background:var(--brk),#0e0c09d9;border:1px solid #eaa94c55;color:var(--amb-hi);border-radius:0;font-family:var(--mono);letter-spacing:1px}
+#dialog{border-left:1px solid var(--hair)}
+#dialog small{color:var(--amb)}
+#words{color:var(--ink);font-family:'Apple SD Gothic Neo',var(--mono);min-height:1.6em}
+#words .cur{display:inline-block;width:.55em;height:1em;margin-left:2px;vertical-align:-2px;background:var(--amb);opacity:.75;animation:rec 1s steps(1) infinite}
+#keys{background:#0a0907b0;color:var(--mute);border:1px solid #eaa94c1a;border-radius:0}
+/* 행동 버튼: 가장 밝은 덩어리. --fill 진행 표시 유지, transform 건드리지 않음 */
+#action{background:linear-gradient(90deg,#fff2cf var(--fill,0%),var(--amb) var(--fill,0%));color:#1b1307;border-radius:1px;font-weight:700;
+ box-shadow:0 0 0 1px #0009,0 0 26px #eaa94c48;text-shadow:none;outline:1px solid #eaa94c80;outline-offset:3px}
+#action em{font-family:var(--mono);border-left-color:#1b130755}
+
+/* ── 모달 ── */
+dialog{background:var(--bg-solid);color:var(--ink);border:1px solid #eaa94c44;border-radius:0}
+dialog::backdrop{background:#0605048f;backdrop-filter:blur(3px) saturate(.5)}
+#box{background:var(--brk),linear-gradient(160deg,#1b1711,#100e0b 70%);border:1px solid #6e5a3d;border-radius:0;box-shadow:0 16px 50px #000a,inset 0 0 0 4px #0b0a08}
+#box:before{background:repeating-linear-gradient(-55deg,#b5532c 0 6px,transparent 6px 10px);opacity:.85}
+#tag{color:var(--amb)}
+#heading{font-family:var(--cond);font-size:34px;letter-spacing:.03em;color:var(--amb-hi);font-weight:700}
+#copy{color:#dcd1b9}
+#closeBox{background:#2a241b;color:var(--ink);border-radius:0}
+#board button{background:#1d1913;color:var(--ink);border:1px solid #5e4d35;border-radius:0}
+#board .off{background:#0f0d0a;border-color:#2a2318}
+#board .off span{color:var(--mute)}
+#slots button,.sample{background:radial-gradient(ellipse,#2c261d,#14110d);border:1px solid #4d4130;border-radius:0}
+#slots button[aria-pressed=true]{border-color:var(--amb);background:#2f2717;box-shadow:inset 0 0 0 1px var(--amb)}
+#slots em{background:#0e0c09;border-radius:0}
+.sample{background-image:linear-gradient(#eaa94c12 1px,transparent 1px),linear-gradient(90deg,#eaa94c12 1px,transparent 1px)}
+#specimen h3{color:var(--amb-hi)}
+
+@media(min-width:781px) and (min-height:591px){
+ #oxygen,#power{font-size:17px}
+ #words{font-size:15.5px}
+}
+@media(max-width:1000px){#hazard{display:none}#log{display:none}}
+@media(prefers-reduced-motion:reduce){
+ body:after,#title:before,i,#words .cur{animation:none}
+ #title:before{display:none}
+}

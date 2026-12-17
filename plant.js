@@ -1,7 +1,8 @@
 import * as THREE from "three";
 
 // Procedural stylized-realistic tomato plant.
-// createPlant() -> { group, update(growth 0..1, time seconds) }
+// createPlant() -> { group, update(growth 0..1, time seconds, picked, viewer?), poke(time, strength), water(time) }
+// poke/viewer는 모양 위에 더해지는 흔들림·기울기라서 같은 growth면 기본 모양은 같다.
 // group origin = soil surface, +Y up, best viewed from +Z.
 
 const TAU = Math.PI * 2;
@@ -520,7 +521,29 @@ export function createPlant() {
     return out.copy(fruitStops[fruitStops.length - 1][1]);
   }
 
-  function updateLeaf(L, g, t, wind) {
+  // ---- 반응: 감쇠 스프링 흔들림 + 가까운 플레이어 쪽으로 기울기
+  let pokeAt = -1e9;
+  let pokeAmp = 0;
+  let pokeDir = 0.4;
+  let lastT = null;
+  let leanX = 0;
+  let leanZ = 0;
+  const view = new THREE.Vector3();
+  const sway = (t, lag = 0, k = 3) => {
+    const d = t - pokeAt - lag;
+    return d < 0 || d > 3 ? 0 : pokeAmp * Math.exp(-k * d) * Math.sin(13 * d);
+  };
+  function poke(time, strength = 1) {
+    const t = Number.isFinite(time) ? time : 0;
+    const rest = pokeAmp * Math.exp(-3 * Math.max(0, t - pokeAt));
+    pokeAmp = Math.min(1.6, rest + strength);
+    pokeAt = t;
+    // 플레이어 반대쪽으로 밀리고, 없으면 매번 방향을 바꾼다
+    pokeDir = leanX || leanZ ? Math.atan2(-leanX, -leanZ) : pokeDir + 2.1;
+  }
+  const water = (time) => poke(time, 0.55);
+
+  function updateLeaf(L, g, t, wind, kick = 0) {
     const k = span(g, L.start, L.start + 0.16);
     if (k <= 0.001) {
       L.mesh.visible = false;
@@ -534,7 +557,7 @@ export function createPlant() {
     L.mesh.scale.set(s * (0.3 + 0.7 * unf), s, s);
     let e = lerp(1.4, L.eYoung, unf);
     e = lerp(e, L.eOld, age) - 0.5 * sen;
-    const fl = Math.sin(t * 2.3 + L.phase) * 0.035 + wind * 0.03;
+    const fl = Math.sin(t * 2.3 + L.phase) * 0.035 + wind * 0.03 + kick;
     L.pivot.rotation.set(
       -e + fl,
       L.az + Math.sin(t * 1.7 + L.phase) * 0.03,
@@ -544,11 +567,36 @@ export function createPlant() {
     L.mat.color.copy(tmpC);
   }
 
-  function update(growth, time = 0, picked = false) {
+  function update(growth, time = 0, picked = false, viewer = null) {
     const g = clamp01(Number.isFinite(growth) ? growth : 0);
     const t = Number.isFinite(time) ? time : 0;
+    const dt = lastT === null ? 0 : Math.min(0.1, Math.max(0, t - lastT));
+    lastT = t;
+    // 1.2m 안으로 다가오면 줄기가 살짝 플레이어 쪽으로 기운다
+    let tx = 0;
+    let tz = 0;
+    if (viewer && Number.isFinite(viewer.x)) {
+      group.updateWorldMatrix(true, false);
+      view.set(viewer.x, viewer.y, viewer.z);
+      group.worldToLocal(view);
+      const d = Math.hypot(view.x, view.z);
+      const k = 0.07 * (1 - smooth((d - 0.5) / 0.7));
+      if (d > 1e-3 && k > 0) {
+        tx = (view.x / d) * k;
+        tz = (view.z / d) * k;
+      }
+    }
+    const a = 1 - Math.exp(-3 * dt);
+    leanX += (tx - leanX) * a;
+    leanZ += (tz - leanZ) * a;
+    if (Math.abs(leanX) < 1e-5 && !tx) leanX = 0;
+    if (Math.abs(leanZ) < 1e-5 && !tz) leanZ = 0;
+    root.rotation.set(leanZ, 0, -leanX);
     root.visible = g > 0.03;
     if (!root.visible) return;
+    const w = sway(t);
+    const wx = Math.cos(pokeDir) * w;
+    const wz = Math.sin(pokeDir) * w;
 
     const wind = Math.sin(t * 0.73) * 0.6 + Math.sin(t * 1.61 + 1.3) * 0.3 + Math.sin(t * 3.1 + 0.4) * 0.1;
     const wind2 = Math.sin(t * 0.53 + 2.1) * 0.7 + Math.sin(t * 1.37) * 0.3;
@@ -559,7 +607,7 @@ export function createPlant() {
       const gr = span(g, s.start, s.start + s.dur);
       setSegment(s, gr, 0.3 + 0.7 * span(g, s.start, s.start + 0.5));
       const h = (i + 1) / N;
-      s.pivot.rotation.set(s.bendX * gr + wind2 * 0.006 * h, 0, s.bendZ * gr + wind * 0.01 * h);
+      s.pivot.rotation.set(s.bendX * gr + wind2 * 0.006 * h + wx * 0.03, 0, s.bendZ * gr + wind * 0.01 * h + wz * 0.03);
     }
     // seedling hook straightens as it emerges
     main[0].pivot.rotation.x += 1.2 * (1 - span(g, 0.04, 0.1));
@@ -570,14 +618,14 @@ export function createPlant() {
         const s = b.segs[j];
         const gr = span(g, s.start, s.start + s.dur);
         setSegment(s, gr, 0.35 + 0.65 * span(g, s.start, s.start + 0.4));
-        const sw = Math.sin(t * 1.9 + b.node + j) * 0.012;
+        const sw = Math.sin(t * 1.9 + b.node + j) * 0.012 + sway(t, 0.05 + j * 0.03) * 0.05;
         if (j === 0) s.pivot.rotation.set(b.tilt + wind * 0.015 + sw, b.az, wind2 * 0.01);
         else s.pivot.rotation.set(-0.22 * gr + wind * 0.01 + sw, 0, 0);
       }
     }
 
     // leaves
-    for (const L of leaves) updateLeaf(L, g, t, wind);
+    for (const L of leaves) updateLeaf(L, g, t, wind, (pokeAmp ? sway(t, 0.06 + (L.phase % 1) * 0.08, 2.4) * 0.22 : 0) - 0.8 * Math.hypot(leanX, leanZ));
 
     // trusses: skeleton first
     for (const tr of trusses) {
@@ -585,7 +633,7 @@ export function createPlant() {
       for (const f of tr.flowers) mass += span(g, f.t0 + 0.13, f.t0 + 0.32);
       mass /= tr.flowers.length;
       const grow = span(g, tr.ta - 0.05, tr.ta + 0.03);
-      const sw = Math.sin(t * 2.1 + tr.phase) * 0.03 + wind * 0.02;
+      const sw = Math.sin(t * 2.1 + tr.phase) * 0.03 + wind * 0.02 + sway(t, 0.1, 2.2) * 0.12;
       setSegment(tr.segA, grow, 0.5 + 0.5 * mass);
       setSegment(tr.segB, span(g, tr.ta - 0.03, tr.ta + 0.05), 0.5 + 0.5 * mass);
       tr.segA.pivot.rotation.set(tr.tilt + 0.5 * mass + sw, tr.az, sw * 0.5);
@@ -688,5 +736,5 @@ export function createPlant() {
   root.scale.setScalar(fit);
   update(0, 0);
 
-  return { group, update };
+  return { group, update, poke, water };
 }

@@ -18,7 +18,7 @@ export function world(){
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
  }
  resize();window.addEventListener('resize',resize)
- const {effect,update}=gardening(scene),chamber=greenhouse(scene),sky=landscape(scene),equipment=props(scene)
+ const {effect,update,burst}=gardening(scene),chamber=greenhouse(scene),sky=landscape(scene),equipment=props(scene)
  interior(scene)
  const add=(o,x,y,z)=>{scene.add(o);o.position.set(x,y,z);return o}
  scene.add(new T.HemisphereLight(0xfff2dc,0x909eb4,.86))
@@ -29,10 +29,11 @@ export function world(){
  point(-4,2,3,0xff4518,4,3)
  const lamp=point(0,2.18,-3.54,0xffedbc,0,3.6)
  const box=(w,h,d,c,x,y,z)=>add(new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:c})),x,y,z)
- const doors=[]
+ const doors=[],gate=new T.Group()
+ gate.name='door';scene.add(gate)
  for(const side of [-1,1]){
  const door=box(1.63,3.34,.18,0x384446,side*.81,1.65,6)
- doors.push(door)
+ doors.push(door);gate.add(door)
  for(let i=0;i<6;i++)door.add(...[new T.Mesh(new T.BoxGeometry(1.35,.43,.1),new T.MeshStandardMaterial({color:i===3?0xe87730:0x87908a}))].map(m=>{m.position.set(0,-1.3+i*.52,-.11);return m}))
  box(.2,3.5,.5,0x292d2e,side*1.68,1.72,5.9)
  }
@@ -42,6 +43,17 @@ export function world(){
  for(let j=0;j<5;j++) add(new T.Mesh(new T.CylinderGeometry(.3,.2,.4,16),new T.MeshStandardMaterial({color:0xa75031})),1.65*i,1.03,7+j)}
  point(0,2.3,8,0xf9ffd3,26,6)
  const plants=[0,-.85,.85].map(x=>{let p=createPlant();add(p.group,x,1.13,-3.65);return p})
+ const parts=equipment.parts
+ plants.forEach((p,i)=>parts[['pot','left','right'][i]].add(p.group))
+ // 보이지 않는 판: 관측창과 벙커 번호판 (조준 판정 + 테두리 강조용)
+ const proxy=(name,w,h,x,y,z,ry=0)=>{const m=add(new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({visible:false})),x,y,z);m.name=name;m.rotation.y=ry;m.userData.frame=true;return m}
+ const things={...parts,door:gate,window:proxy('window',7.7,2.4,0,2.23,-5.64),plate:proxy('plate',1.2,1,-5.92,2.45,5.5,Math.PI/2)}
+ const center=o=>new T.Box3().setFromObject(o).getCenter(new T.Vector3()).toArray()
+ const interactables=[
+  ['pod','동면실',[-4.4,.93,2]],['desk','작업대',[4.8,1,2]],['tap','정수 장치',[-4.8,1.3,-2]],['panel','배전반',[4.8,1.45,-2]],
+  ['pot','재배대',[0,1.22,-3.65]],['left','왼쪽 화분',[-.85,1.2,-3.65]],['right','오른쪽 화분',[.85,1.2,-3.65]],['door','온실',[0,1.6,5.9]],
+  ['bench','종자 은행'],['lamp','재배등'],['window','관측창'],['plate','벙커 번호판']
+ ].map(([key,name,point])=>({key,name,object3D:things[key],point:point||center(things[key])}))
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128
  const ctx=shadowCanvas.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
  grad.addColorStop(0,'#000e');grad.addColorStop(1,'#0000');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
@@ -66,7 +78,7 @@ export function world(){
  if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
  const g=title?1:growth(s,s.elapsed)
- plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest)})
+ plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
  lamp.intensity=title||s.power?3:0
  glowBar.visible=title||!!s.power
  amber.opacity=.56+Math.sin(time*2)*.05
@@ -74,5 +86,7 @@ export function world(){
  motes.position.y=2+Math.sin(time*.2)*.15
  renderer.render(scene,camera)
  }
- return {camera,draw,effect}
+ // 식물 찌르기: 흔들림 + 꽃가루
+ function poke(i,time,strength=1){const p=plants[i];if(!p.group.visible)return;p.poke(time,strength);burst('pollen',time,[[0,-.85,.85][i],1.4,-3.65])}
+ return {camera,draw,effect,interactables,poke,burst}
 }

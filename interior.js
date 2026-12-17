@@ -71,6 +71,19 @@ export function interior(scene) {
     const map=new THREE.CanvasTexture(canvas)
     map.colorSpace=THREE.SRGBColorSpace
     map.anisotropy=4
+    // 사진 텍스처(코덱스 생성)를 겹쳐 실제 녹·때·얼룩을 입힌다. 못 불러오면 절차 텍스처 그대로.
+    const photo={deck:'floor',wall:'wall',plain:'concrete'}[kind]
+    const img=new Image()
+    img.onload=()=>{
+      c.save()
+      c.globalCompositeOperation='soft-light';c.globalAlpha=1
+      c.drawImage(img,0,0,512,768)
+      c.globalCompositeOperation='multiply';c.globalAlpha=metal?.55:.45
+      c.drawImage(img,0,0,512,768)
+      c.restore()
+      map.needsUpdate=true
+    }
+    img.src='/tex/'+photo+'.webp'
     return new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.008,roughness:.73,metalness:metal?.24:.05})
   }
   const paint=(color,metalness=.24)=>new THREE.MeshStandardMaterial({color,roughness:.56,metalness})
@@ -156,6 +169,11 @@ export function interior(scene) {
   }
   add(ivory,0,.92,-5.693,8.24,.072,.62)
   for(let i=0;i<3;i++) rail(i===1?orange:iron,0,3.655+i*.115,-5.796,.05,8,true)
+  // 관측창 유리의 먼지·손자국·물자국 (흰색=깨끗한 유리, 곱하기 합성)
+  const grime=new THREE.TextureLoader().load('/tex/grime.webp',t=>{t.colorSpace=THREE.SRGBColorSpace})
+  const glass=new THREE.Mesh(new THREE.PlaneGeometry(8,2.5),new THREE.MeshBasicMaterial({map:grime,transparent:true,blending:THREE.MultiplyBlending,premultipliedAlpha:true,depthWrite:false,toneMapped:false}))
+  glass.position.set(0,2.23,-5.86);glass.name='Window grime'
+  scene.add(glass)
   for(const [material,byShape] of groups)for(const [geo,matrices] of byShape){
     const mesh=new THREE.InstancedMesh(geo,material,matrices.length)
     matrices.forEach((mat,i)=>mesh.setMatrixAt(i,mat))

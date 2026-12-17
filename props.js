@@ -9,6 +9,9 @@ export function props(scene) {
   const cyan=glow(0x80fff1), amber=glow(0xffad43)
   const lamp=glow(0x635f58), live=glow(0xff6134)
   const pivot = new THREE.Object3D()
+  // 상호작용 대상별로 메시를 따로 묶는다 (재질은 공유)
+  const parts={}, mats=new Map()
+  const part=name=>parts[name]??=(()=>{const g=new THREE.Group();g.name=name;scene.add(g);return g})()
   const pos = new THREE.Object3D()
   let seed=879
   function random(){ seed=seed*16807%2147483647; return seed/2147483647 }
@@ -79,6 +82,7 @@ export function props(scene) {
   label('07    /    SEED BANK',0,.53,.532,1.04,.114)
   box(shell,0,.753,0,2.8,.174,1.15,.037)
   box(ink,0,.744,.58,2.58,.108,.022)
+  flush(part('bench'))
   for(let i=-1;i<=1;i++){
     const x=i*.85
     label(['01   BACKUP','02   GERMINATION','03   BACKUP'][i+1],x,.745,.593,.52,.073)
@@ -90,15 +94,17 @@ export function props(scene) {
     cyl(0xe69061,x,1.052,0,.21,.012)
     box(shell,x,.987,.189,.09,.052,.015)
     if(i)cyl(0x613b28,x,1.127,0,.197,.006)
+    flush(part(['left','pot','right'][i+1]))
   }
   const soil=new THREE.Mesh(new THREE.CylinderGeometry(.201,.2,.009,48),new THREE.MeshStandardMaterial({color:0x89512d}))
   soil.position.set(0,1.129,-3.65)
   soil.visible=false
-  scene.add(soil)
+  part('pot').add(soil)
   box(ink,0,2.28,0,2.7,.127,.25,.026)
   box(shell,0,2.30,.117,2.61,.075,.042,.014)
   box(lamp,0,2.22,.01,2.53,.054,.236,.02)
   for(let i=-1;i<=1;i++)vent(i*.82,2.304,.142,.47,1)
+  flush(part('lamp'))
 
   function cabinet(z,left,w,title) {
     site(left?-5.25:5.25,z,left?Math.PI/2:-Math.PI/2)
@@ -129,6 +135,7 @@ export function props(scene) {
   box(steel,0,.804,.461,.63,.068,.457,.016)
   panel(0,.44,.505,.68,.4)
   vent(0,.356,.558,.47,5)
+  flush(part('tap'))
 
   cabinet(2,true,2.08,'CRYO    /    07')
   box(black,0,1.32,.25,1.46,2.14,.36,.16)
@@ -142,6 +149,7 @@ export function props(scene) {
   box(shell,0,.393,.433,1.39,.35,.492,.086)
   box(ink,0,.396,.681,1.11,.12,.02)
   label('STASIS    OFFLINE',0,.396,.695,.72,.096,true)
+  flush(part('pod'))
   cabinet(-2,false,2.4,'PWR   /   DISTRIBUTION')
   panel(-.51,1.32,.34,.92,1.99)
   label('FUSE   A',-.51,2.054,.39,.69,.146)
@@ -164,6 +172,7 @@ export function props(scene) {
     box(orange,x,1.077,.515,.101,.188,.102,.022)
   }
   for(let k=0;k<5;k++)hose(k%2?ink:orange,.031,[.22+k*.13,.69,.342],[.2+k*.119,.53,.465],[.3+k*.12,.24,.287])
+  flush(part('panel'))
 
   site(5.25,2,-Math.PI/2)
   box(ink,0,.51,-.085,2.37,1,1.08,.051)
@@ -188,6 +197,7 @@ export function props(scene) {
     cyl(steel,.32+k*.244,1.187,.22,.072,.251)
     cyl(orange,.32+k*.244,1.327,.22,.057,.034)
   }
+  flush(part('desk'))
   // Paired insulated supply lines with metal retaining clips
   site(0,-3.65)
   for(const side of [-1,1]){
@@ -203,7 +213,8 @@ export function props(scene) {
   }
   function flush(target){
     for(const [key,list] of batches){
-    const material=key.isMaterial?key:new THREE.MeshStandardMaterial({color:key,roughness:.61,metalness:key===steel?.5:.1})
+    if(!mats.has(key))mats.set(key,key.isMaterial?key:new THREE.MeshStandardMaterial({color:key,roughness:.61,metalness:key===steel?.5:.1}))
+    const material=mats.get(key)
     const mesh=new THREE.Mesh(mergeGeometries(list),material)
     mesh.castShadow=mesh.receiveShadow=!material.isMeshBasicMaterial
     target.add(mesh)
@@ -211,10 +222,10 @@ export function props(scene) {
     }
     batches.clear()
   }
-  flush(scene)
+  flush(part('bench'))
 
   const kit=new THREE.Group(), fuse=new THREE.Group()
-  scene.add(kit,fuse)
+  part('pod').add(kit);part('desk').add(fuse)
   site(-5.25,2,Math.PI/2)
   // Hinged orange specimen case resting on the cryopod foot shelf
   box(orange,0,.686,.603,.626,.236,.236,.034)
@@ -257,12 +268,12 @@ export function props(scene) {
     barrel(gold,.477+side*.236,.032,.031)
   }
   flush(fuse)
-  return (state,t)=>{
+  return Object.assign((state,t)=>{
     kit.visible=!state.seeds
     fuse.visible=!state.fuse
     soil.visible=!!state.soil
     soil.material.color.setHex(state.water?0x362417:0x89512d)
     lamp.color.setHex(state.power?0xffefb4:0x635f58)
     live.color.setHex(state.power?0x60ffc9:0xff5835).multiplyScalar(state.power?1:.73+.27*Math.sin(t*4))
-  }
+  },{parts})
 }

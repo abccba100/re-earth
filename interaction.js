@@ -45,7 +45,22 @@ export function holdAction(button, onComplete, onProgress) {
   let done = false; // 완료 후 뗄 때까지 재시작 금지
   let lastPointerAt = -Infinity;
 
-  const progress = (f) => { if (onProgress) onProgress(f); };
+  let last = 0;
+  // 손맛: 누르는 동안 .held(눌림), 완료 .pop(튀어오름), 일찍 떼면 .fizz(흔들림). --hold는 조준점 링용.
+  const flash = (name) => {
+    button.classList.remove('pop', 'fizz');
+    void button.offsetWidth; // 애니메이션 재시작
+    button.classList.add(name);
+  };
+  const progress = (f) => {
+    document.documentElement.style.setProperty('--hold', f);
+    button.classList.toggle('held', f > 0 && f < 1);
+    if (f >= 1) flash('pop');
+    else if (f === 0 && last > 0.06) flash('fizz');
+    last = f >= 1 ? 0 : f;
+    if (onProgress) onProgress(f);
+  };
+  const clear = (e) => button.classList.remove(e.animationName === 'act-pop' ? 'pop' : 'fizz');
 
   function stop(cancelled) {
     if (!active) return;
@@ -80,6 +95,7 @@ export function holdAction(button, onComplete, onProgress) {
     const duration = readDuration(button);
     if (duration === 0) { // 즉시 모드: 짧은 클릭/탭/키 입력
       done = true;
+      flash('pop');
       onComplete();
       return true;
     }
@@ -129,6 +145,7 @@ export function holdAction(button, onComplete, onProgress) {
   const cancelAll = () => { stop(true); done = false; };
   const onVisibility = () => { if (document.hidden) cancelAll(); };
 
+  button.addEventListener('animationend', clear);
   button.addEventListener('pointerdown', onPointerDown);
   button.addEventListener('pointerup', onPointerEnd);
   button.addEventListener('pointercancel', onPointerEnd);
@@ -143,6 +160,8 @@ export function holdAction(button, onComplete, onProgress) {
 
   return function dispose() {
     cancelAll();
+    button.classList.remove('held', 'pop', 'fizz');
+    button.removeEventListener('animationend', clear);
     button.removeEventListener('pointerdown', onPointerDown);
     button.removeEventListener('pointerup', onPointerEnd);
     button.removeEventListener('pointercancel', onPointerEnd);
