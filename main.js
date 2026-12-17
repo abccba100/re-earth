@@ -19,7 +19,7 @@ function init(){
  }
 }
 import {createFocus} from './focus.js'
-const {camera,scene,draw,effect,interactables,poke,lampEvent,setTimeOfDay}=init()
+const {camera,scene,draw,effect,interactables,poke,lampEvent,setTimeOfDay,vm,fruitSpot}=init()
 const focus=createFocus(camera,interactables)
 let looked=null
 // 조준점 아래 작은 글씨: 목표가 아닌 물체를 보고 있을 때 이름과 살펴보기 안내
@@ -164,8 +164,28 @@ function perform(solved=false){
  }
 }
 function finish(){modal('CHAPTER 01　/　COMPLETE','첫 번째 생명','“당신이 이 기록을 듣고 있다면 첫 번째 식물이 자란 거군요. 이제 나무를 키워 주세요. 언젠가는 우리도 다시 하늘 아래에서 숨을 쉴 수 있도록.”\n\n온실이 열렸습니다. 이번 프롤로그는 여기까지입니다.',[['벙커 둘러보기'],['다시 시작',reset]])}
-holdAction($('action'),()=>{holding=0;perform()},f=>{
+// 1인칭 손 연출: 목표 행동 플래그 → [손 동작 종류, 대상 위치]
+const HAND={soil:['soil','pot'],seed:['seed','pot'],can:['can','tap'],water:['water','pot'],harvest:['harvest','fruit'],left:['seed','left'],right:['seed','right']}
+let handOn=false
+function handStart(){
+ const v=HAND[goal(s,s.elapsed)[2]]
+ if(!v||tl.active||box.open||!near())return false
+ vm.play(v[0],v[0]==='harvest'?fruitSpot()||'fruit':v[1])
+ return true
+}
+holdAction($('action'),()=>{
+ holding=0
+ const before=s.step
+ // 즉시 행동(길게가 아닌 것)도 손 동작이 있는 종류면 짧게 보여 준다
+ if(!handOn)handOn=handStart()
+ perform()
+ if(handOn){if(s.step>before)vm.complete();else vm.cancel()}
+ handOn=false
+},f=>{
  hold(f)
+ // 누르기 시작하면 손이 나오고, 진행률을 따라 동작하다가, 일찍 떼면(f=0) 물러난다
+ if(f>0){if(!handOn)handOn=handStart();if(handOn)vm.progress(f)}
+ else if(handOn){vm.cancel();handOn=false}
  if(f===0&&holding<.75&&holding>0&&!box.open&&near())say('행동 버튼이나 E 키를 표시가 가득 찰 때까지 눌러 주세요.',3)
  holding=f;$('action').style.setProperty('--fill',f===1?'0%':100*f+'%')
 })

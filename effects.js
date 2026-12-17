@@ -53,35 +53,8 @@ function radial(){
  return new T.CanvasTexture(c)
 }
 export function gardening(scene){
- const seed=new T.Mesh(new T.SphereGeometry(.019,12,8),new T.MeshStandardMaterial({color:0xf9d577}))
- seed.scale.set(1,.54,1.45)
- const pebbles=new T.InstancedMesh(new T.DodecahedronGeometry(.012),new T.MeshStandardMaterial(),180)
- const m=new T.Object3D()
- for(let i=0;i<180;i++){
- const a=i*2.4,r=.185*Math.sqrt(i/180)
- m.position.set(Math.sin(a)*r,1.135,Math.cos(a)*r-3.65)
- m.scale.setScalar(.4+Math.random()*.7);m.rotation.set(i,0,i);m.updateMatrix()
- pebbles.setMatrixAt(i,m.matrix);pebbles.setColorAt(i,new T.Color([0x795138,0x996344,0x553823][i%3]))
- }
- const drops=new T.InstancedMesh(new T.SphereGeometry(.008,5,4),new T.MeshBasicMaterial({color:0xabedff,transparent:true,opacity:.8}),80)
- const spout=new T.Group()
- for(const [r,y,h,c] of [[.035,.23,.43,0x789598],[.08,.038,.09,0xd67b23],[.077,-.01,.014,0x485252]]){
- const tube=new T.Mesh(new T.CylinderGeometry(r===.08?.035:r,r,h,24),new T.MeshStandardMaterial({color:c}))
- tube.position.y=y;spout.add(tube)
- }
- spout.position.set(.24,1.53,-3.55);spout.rotation.z=-.88
- scene.add(spout,drops,seed,pebbles)
- const vial=new T.Group(),grains=new T.Group()
- scene.add(vial,grains)
- for(const [r,h,y,c] of [[.054,.16,.08,0x496c68],[.057,.06,.08,0xffe9bb],[.059,.026,.016,0xf48a32],[.043,.014,-.004,0x181c1a],[.05,.01,.16,0x90aca6]]){
- const m=new T.Mesh(new T.CylinderGeometry(r,r,h,24),new T.MeshStandardMaterial({color:c}))
- m.position.y=y;vial.add(m)
- }
- for(let i=0;i<42;i++){
- const m=new T.Mesh(new T.DodecahedronGeometry(.009+i%4*.002),new T.MeshStandardMaterial({color:i%2?0x90572e:0x69381f}))
- grains.add(m)
- }
- let last='',when=-10,prev=null
+ // 흙 붓기·씨앗·물뿌리개 같은 옛 떠다니는 도형은 없앴다: 1인칭 손 연출(viewmodel.js)이 손·도구·흙더미·물줄기를 맡는다
+ let prev=null
  const glow=pool(scene,true,true),matter=pool(scene,false,false),haze=pool(scene,false,true,.4)
  let seedN=1;const r=()=>(seedN=(seedN*16807)%2147483647)/2147483647
  // 물 고리와 빛 번짐: 몇 개만 돌려 쓴다
@@ -116,25 +89,20 @@ export function gardening(scene){
   }
  }
  const spot={pod:[-4.4,.95,2],desk:[4.8,1.02,2],tap:[-4.8,1.05,-2],panel:[4.72,1.35,-2],pot:[0,1.14,-3.65],left:[-.85,1.14,-3.65],right:[.85,1.14,-3.65],lamp:[0,2.12,-3.54],door:[0,1.6,5.7]}
+ // 흙·파종·물 받기·물 주기는 손 연출이 흙가루·물방울을 직접 내므로 완료 입자는 비운다. 옆 화분 파종은 반짝임만 약하게
  const plan={
   seeds:[['mist','pod'],['glints','pod',1.2]],
-  soil:[['dust','pot',1.2]],
-  seed:[['glints','pot'],['dust','pot',.4]],
-  can:[['splash','tap'],['mist','tap',.4]],
-  water:[['splash','pot'],['dust','pot',.3]],
   fuse:[['glints','desk',1.4],['sparks','desk',.15]],
   power:[['sparks','panel'],['lamp','lamp']],
-  harvest:[['leaves',[0,1.45,-3.65]]],
-  left:[['dust','left',.6],['glints','left',.8]],
-  right:[['dust','right',.6],['glints','right',.8]],
+  harvest:[['leaves',[0,1.45,-3.65],.7]],
+  left:[['glints','left',.45]],
+  right:[['glints','right',.45]],
   done:[['gate','door']]
  }
- // 행동 완료 때 main이 부른다. 씨앗 낙하·물 붓기처럼 늦게 닿는 것은 조금 미뤄서 터뜨린다.
- const lag={seed:.45,water:.55}
+ // 행동 완료 때 main이 부른다
  const queue=[]
  function effect(flag,clock){
-  last=flag;when=clock
-  for(const [kind,where,n] of plan[flag]||[])queue.push([clock+(kind==='dust'||kind==='splash'?lag[flag]||0:0),kind,Array.isArray(where)?where:spot[where],n??1])
+  for(const [kind,where,n] of plan[flag]||[])queue.push([clock,kind,Array.isArray(where)?where:spot[where],n??1])
  }
  function tickFx(time){
   const dt=prev===null?0:Math.min(.1,Math.max(0,time-prev));prev=time
@@ -144,40 +112,6 @@ export function gardening(scene){
   for(const o of rings){const k=(time-o.t0)/o.dur;o.m.visible=k>=0&&k<1;if(!o.m.visible)continue;const e=1-(1-k)**3;o.m.scale.setScalar(o.s[0]+(o.s[1]-o.s[0])*e);o.m.material.opacity=.55*(1-k)}
   for(const o of blooms){const k=(time-o.t0)/o.dur;o.m.visible=k>=0&&k<1;if(!o.m.visible)continue;const e=1-(1-k)**2;o.m.scale.setScalar(o.s[0]+(o.s[1]-o.s[0])*e);o.m.material.opacity=o.peak*Math.min(1,k*10)*(1-k)**2}
  }
- function update(state,time,f=0){
- tickFx(time)
- const t=time-when
- const planting=f>0&&[2,8,9].includes(state.step)
- const pouring=f>0&&state.step===4
- vial.visible=planting
- if(planting){
-  const x=state.step===8?-.85:state.step===9?.85:0
-  vial.position.set(x+.035+.4*(1-f)**3,1.53+.13*(1-f),-3.63)
-  vial.rotation.z=-.35-.7*f
- }
- grains.visible=f>0&&state.step===1
- if(grains.visible)grains.children.forEach((m,i)=>{
-  const u=(f*1.65+i/42)%1
-  m.position.set(Math.cos(i*1.72)*.14,1.15+.36*(1-u*u),-3.65+.13*Math.sin(i))
-  m.rotation.x=time*4+i
- })
- 
- seed.visible=!!state.seed&&!state.power
- seed.position.set(0,1.15+(last==='seed'?Math.max(0,.38-t*t*1.8):0),-3.65)
- pebbles.visible=!!state.soil
- pebbles.position.y=last==='soil'?Math.max(0,.13-t*.34):0
- pebbles.material.color.setScalar(state.water?.36:1)
- const pourTime=pouring?f*1.12:1.12+t
- drops.visible=spout.visible=pouring||(last==='water'&&t<.73)
- if(!drops.visible)return
- spout.position.x=.24+Math.max(0,Math.max(.35-pourTime,pourTime-1.45))*2
- drops.visible=pourTime>.33&&pourTime<1.55
- for(let i=0;i<80;i++){
- const f=(pourTime*2.1+i*.137)%1
- m.position.set(.24-.23*f+Math.sin(i*9)*.04,1.53-.39*f*f,-3.55-.1*f+Math.cos(i)*.05)
- m.scale.set(1,1.9,1);m.rotation.set(0,0,-.58);m.updateMatrix();drops.setMatrixAt(i,m.matrix)
- }
- drops.instanceMatrix.needsUpdate=true
- }
+ function update(state,time){tickFx(time)}
  return {effect,update,burst}
 }

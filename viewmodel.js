@@ -11,7 +11,7 @@ const G=9.8
 const SPOTS={pot:[0,1.1355,-3.65],left:[-.85,1.1322,-3.65],right:[.85,1.1322,-3.65],tap:[-4.737,1.248,-2],fruit:[.05,1.45,-3.6]}
 // 종류별: 몸을 기울여 다가가는 거리(수평), 마무리 동작 길이(초)
 // aim: 시선을 대상보다 얼마나 위로 둘지(손과 도구가 화면 가운데~아래에 오게)
-const KIND={soil:{keep:.5,ft:1.35,drop:.15,aim:.13},seed:{keep:.44,ft:.8,drop:.16,aim:.1},can:{keep:.5,ft:1,drop:.14,aim:-.16},water:{keep:.6,ft:.8,drop:.1,aim:.14},harvest:{keep:.45,ft:1.05,drop:.05}}
+const KIND={soil:{keep:.6,ft:1.35,drop:.15,aim:.28},seed:{keep:.44,ft:.8,drop:.16,aim:.1},can:{keep:.78,ft:1,drop:.14,aim:-.1},water:{keep:.68,ft:.8,drop:.1,aim:.2},harvest:{keep:.45,ft:1.05,drop:.05}}
 
 export function createViewmodel(camera,scene,renderer){
  const tx=textures()
@@ -71,7 +71,7 @@ export function createViewmodel(camera,scene,renderer){
  const shoulder={R:new T.Vector3(.34,-.78,-.3),L:new T.Vector3(-.34,-.78,-.3)}
  const bag=makeBag(m),vial=makeVial(m),can=makeCanteen(m),tomato=makeTomato(m)
  vial.group.scale.setScalar(1.5) // 화면에서 알아보게 실제보다 조금 크게
- bag.group.scale.setScalar(.84) // 봉투를 줄여 붓는 손이 화면 위로 덜 올라가게
+ bag.group.scale.setScalar(.72) // 봉투를 줄여 붓는 손이 화면 위로 덜 올라가게
  work.add(bag.group,vial.group,can.group,tomato)
  const tools=[bag.group,vial.group,can.group,tomato]
  vs.traverse(o=>{if(o.isMesh)o.frustumCulled=false})
@@ -209,7 +209,7 @@ export function createViewmodel(camera,scene,renderer){
  const dgeo=new T.BufferGeometry();dgeo.setIndex(didx)
  dgeo.setAttribute('position',new T.BufferAttribute(dp,3));dgeo.setAttribute('uv',new T.BufferAttribute(du,2));dgeo.setAttribute('fade',new T.BufferAttribute(df,1))
  const dmat=new T.ShaderMaterial({
-  uniforms:{map:{value:tx.streak},time:{value:0},col:{value:new T.Color(0x9a7652)},op:{value:0}},
+  uniforms:{map:{value:tx.streak},time:{value:0},col:{value:new T.Color(0xb48c62)},op:{value:0}},
   vertexShader:`attribute float fade;varying float vF;varying vec2 vUv;void main(){vUv=uv;vF=fade;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`uniform sampler2D map;uniform float time,op;uniform vec3 col;varying float vF;varying vec2 vUv;
   void main(){float x=vUv.x,e=smoothstep(0.,.42,x)*smoothstep(1.,.58,x);
@@ -239,7 +239,7 @@ export function createViewmodel(camera,scene,renderer){
    _p.copy(lipW).addScaledVector(_dv,t);_p.y-=.5*G*t*t
    _t.copy(_dv);_t.y-=G*t;_t.normalize()
    _n.subVectors(eye.position,_p);_b.crossVectors(_t,_n).normalize()
-   const w=(.0075+.012*u)*(.6+.4*flow)*(1+.15*Math.sin(u*23-time*17))
+   const w=(.009+.014*u)*(.6+.4*flow)*(1+.15*Math.sin(u*23-time*17))
    for(let j=0;j<2;j++){const o=i*2+j,sg=j?1:-1;dp[o*3]=_p.x+_b.x*w*sg;dp[o*3+1]=_p.y+_b.y*w*sg;dp[o*3+2]=_p.z+_b.z*w*sg;du[o*2]=j;du[o*2+1]=t*6;df[o]=sat(u*12)*sat((1-u)*14+.25)}
   }
   for(const k of ['position','uv','fade'])dgeo.attributes[k].needsUpdate=true
@@ -335,14 +335,15 @@ export function createViewmodel(camera,scene,renderer){
   if(kind==='soil'){
    // 봉투를 옆으로 기울여(오른쪽 몸통, 왼쪽 입구) 화분에 붓는다. 라벨은 눈 쪽
    const a=eo(seg(f,0,.42)),back=sm(seg(ft,.72,1.05))
-   let tip=lerp(.12,1.75,sm(seg(f,.05,.6)))+.3*sm(seg(ft,0,.35))-1.9*back
+   let tip=lerp(.12,1.5,sm(seg(f,.05,.6)))+.12*sm(seg(ft,0,.35))-1.6*back
    tip+=Math.sin(time*31)*.04*flow // 털어내는 흔들림
    const g=bag.group
-   g.rotation.set(-.4+.15*a,.05,tip)
+   // 붓는 동안 봉투를 제 길이축으로 굴려 폭이 시선 쪽으로 눕게 → 화면에서 위로 솟지 않는다
+   g.rotation.set(lerp(-.4,.35,a)*(1-back),.05,tip)
    g.position.set(0,0,0);g.updateMatrix();tmp.a.copy(bag.lip).applyMatrix4(g.matrix)
    const lx=lerp(.1,-.015,a)+.02*back,ly=lerp(.0,.1,a)+.008*Math.sin(time*26)*flow,lz=lerp(.24,.05,a)+.05*back
    g.position.set(lx-tmp.a.x,ly-tmp.a.y,lz-tmp.a.z)
-   const want=phase==='cancel'?0:sm(seg(tip,1.15,1.6))
+   const want=phase==='cancel'?0:sm(seg(tip,1.05,1.42))
    flow=lerp(flow,want,1-Math.exp(-dt*18))
    poured=Math.min(1,poured+flow*dt*.95)
    bag.fill(1-poured*.85)
@@ -350,7 +351,7 @@ export function createViewmodel(camera,scene,renderer){
    R.pose(mixPose(POSES.relax,POSES.grip,a,pose.R))
    place(R,g,V(.025,-bag.H-.04,.035),V(-.15,.1,-1),V(0,-1,.1),.3)
    L.pose(mixPose(POSES.relax,POSES.cup,a,pose.L))
-   place(L,g,V(-bag.W/2-.03,-.075,.04),V(.05,0,-1),V(-1,.1,0),.3)
+   place(L,g,V(-bag.W/2-.03,-.135,.04),V(.05,0,-1),V(-1,.1,0),.3)
   }else if(kind==='seed'){
    // 오른손 검지: 구멍 찌르기 → 비켜서기 → 덮고 두드리기
    const ap=eo(seg(f,0,.3)),push=sm(seg(f,.26,.44))-sm(seg(f,.46,.6)),aside=sm(seg(f,.46,.62))
@@ -395,10 +396,10 @@ export function createViewmodel(camera,scene,renderer){
     if(want>.5&&!S.on)startStream('tap');if(want<.5&&S.on)S.on=false
    }else{
     const a=eo(seg(f,0,.3)),back=sm(seg(ft,.28,.6))
-    tilt=lerp(.2,1.55,sm(seg(f,.04,.32)))+.4*sm(seg(f,.3,1))+.12*sm(seg(ft,0,.25))-1.8*back
+    tilt=lerp(.2,1.5,sm(seg(f,.04,.32)))+.18*sm(seg(f,.3,1))+.06*sm(seg(ft,0,.25))-1.7*back
     pitch=-.25
     const circ=seg(f,.3,1)*(1-back),w=time*5.5
-    mx=lerp(.1,-.005,a)+.025*Math.cos(w)*circ+.04*back;my=lerp(.05,.17,a)+.03*back;mz=lerp(.22,.06,a)+.02*Math.sin(w)*circ+.05*back
+    mx=lerp(.1,-.005,a)+.025*Math.cos(w)*circ+.04*back;my=lerp(.04,.1,a)+.03*back;mz=lerp(.22,.06,a)+.02*Math.sin(w)*circ+.05*back
     if(phase==='cancel')tilt=Math.min(tilt,.4)
     const on=tilt>1.4&&phase!=='cancel'
     if(on&&!S.on)startStream('pour');if(!on&&S.on)S.on=false
@@ -422,7 +423,8 @@ export function createViewmodel(camera,scene,renderer){
    _F.subVectors(tmp.c,shoulder.R).normalize().add(_U.set(-.2,.5,-.3).transformDirection(work.matrixWorld)).normalize()
    _U.set(Math.cos(roll)*.9,-.3,Math.sin(roll)*.5).transformDirection(work.matrixWorld)
    orient(R.root,_F,_U);R.root.position.copy(tmp.c)
-   tomato.visible=f>.6||phase==='follow'
+   // 일찍 떼면(취소) 딴 열매는 줄기로 돌려놓는다: 손에서 감춤
+   tomato.visible=f>.6&&phase!=='cancel'||phase==='follow'||phase==='out'
    R.root.updateWorldMatrix(true,true)
    tomato.position.set(-.01,-.035,-.07).applyMatrix4(R.root.matrixWorld).applyMatrix4(_m.copy(work.matrixWorld).invert())
    tomato.rotation.set(0,roll,0)
@@ -618,5 +620,5 @@ export function createViewmodel(camera,scene,renderer){
   }
   if(moved){camera.position.copy(save.p);camera.quaternion.copy(save.q);camera.updateMatrixWorld()}
  }
- return {play,progress,complete,cancel,update,render,get active(){return kind&&phase!=='out'&&phase!=='cancel'?kind:null},get busy(){return kind}}
+ return {play,progress,complete,cancel,update,render,get active(){return kind&&phase!=='out'&&phase!=='cancel'?kind:null},get busy(){return kind},get holdingFruit(){return kind==='harvest'&&rig.visible&&tomato.visible}}
 }

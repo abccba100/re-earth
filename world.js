@@ -8,6 +8,7 @@ import {createPlant} from './plant.js'
 import {growth} from './game.js'
 import {weather} from './weather.js'
 import {createLampEvent} from './lampevent.js'
+import {createViewmodel} from './viewmodel.js'
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js'
 import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js'
@@ -51,6 +52,8 @@ export function world(){
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
  }
  resize();window.addEventListener('resize',resize)
+ // 1인칭 손 연출: 행동하는 동안 손·도구를 덧그리고, 흙더미·물줄기·젖은 자국은 세계 장면에 남긴다
+ const vm=createViewmodel(camera,scene,renderer)
  const {effect,update,burst}=gardening(scene),chamber=greenhouse(scene),sky=landscape(scene),equipment=props(scene)
  interior(scene)
  // 천장 형광관(조명 영향을 안 받는 재질): 정전·밤에 혼자 하얗게 남지 않게 실내 밝기를 따라가게 모아 둔다
@@ -133,8 +136,13 @@ export function world(){
  const fov=T.MathUtils.damp(camera.fov,64-6*holding,8,dt)
  if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
+ vm.update(dt,time,title?{soil:true}:s)
  const g=title?1:growth(s,s.elapsed)
- plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
+ // 옆 화분: 막 심었으면(이번 판에 false→true) 손이 물러난 뒤 새싹이 천천히 올라온다. 불러온 저장은 바로 다 자란 모습
+ for(const i of [1,2]){const on=!title&&!!s[i===1?'left':'right'];if(on&&!side[i].was&&side[i].seen)side[i].t=-1.1;if(on)side[i].t+=dt;side[i].was=on;side[i].seen=!title}
+ plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27*Math.min(1,Math.max(0,side[i].t)/2.2)**.7:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
+ // 손에 쥔 토마토가 보이는 동안 그 열매는 줄기에서 감춘다(두 개로 보이지 않게)
+ if(picked&&vm.holdingFruit)picked.visible=false
  if((shadowTick-=dt)<=0){shadowTick=.5;plants.forEach(p=>p.group.traverse(o=>{if(o.isMesh)o.castShadow=true}));composer&&(skip=[],scene.traverse(o=>{linear(o);const m=o.material;if(o.isSprite||o.isPoints||m&&(Array.isArray(m)?m.some(x=>x.transparent):m.transparent||m.isMeshBasicMaterial&&!m.depthWrite))skip.push(o)}))}
  amber.opacity=.56+Math.sin(time*2)*.05
  doors.forEach((d,i)=>d.position.x=T.MathUtils.damp(d.position.x,(i?1:-1)*(s.done?2.44:.81),2,dt))
@@ -153,9 +161,26 @@ export function world(){
  const room=Math.min(1,back.intensity/roomBase[3])
  ceilMats.forEach((m,i)=>m.color.copy(ceilBase[i]).multiplyScalar(.04+.96*room**1.6))
  motes.position.y=2+Math.sin(time*.2)*.15
- if(composer){quality(dt);composer.render(dt)}else renderer.render(scene,camera)
+ // 손 연출은 '다가간 눈'으로 카메라를 잠깐 옮겨 세계(후처리 포함)를 그린 뒤 손 장면을 덧그린다
+ vm.render(renderer,()=>{if(composer){quality(dt);composer.render(dt)}else renderer.render(scene,camera)})
+ }
+ // 수확할 열매: 가운데 식물에서 보이는 열매 중 카메라에 가장 가까운 것의 세계 좌표 (없으면 null)
+ let picked=null
+ const fruitV=new T.Vector3()
+ function fruitSpot(){
+  let best=null,bd=1e9
+  plants[0].group.updateMatrixWorld(true)
+  plants[0].group.traverseVisible(o=>{
+   if(!o.isMesh||!o.material?.isMeshPhysicalMaterial||o.scale.x<.012)return
+   o.getWorldPosition(fruitV)
+   const d=fruitV.distanceTo(camera.position)+Math.abs(fruitV.y-1.42)*.8 // 너무 높거나 낮은 열매는 덜 고른다
+   if(d<bd){bd=d;best=o}
+  })
+  picked=best
+  return best?best.getWorldPosition(fruitV).toArray():null
  }
  let shadowTick=0
+ const side=[null,{t:9,was:false,seen:false},{t:9,was:false,seen:false}]
  // 조준 강조 덧그림(focus.js)은 화면 색 기준으로 짜여 있어, 선형 HDR 후처리 안에서는 너무 밝게 뜬다 → 선형으로 되돌린다
  function linear(o){
   const m=o.userData.focusOverlay&&o.material
@@ -180,7 +205,7 @@ export function world(){
  }
  // 식물 찌르기: 흔들림 + 꽃가루
  function poke(i,time,strength=1){const p=plants[i];if(!p.group.visible)return;p.poke(time,strength);burst('pollen',time,[[0,-.85,.85][i],1.4,-3.65])}
- return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay}
+ return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay,vm,fruitSpot}
 }
 
 // 문판 그림(캔버스): 도장면 + 긁힘 + 녹물 + 가장자리 리벳. kind=hazard면 바랜 노랑·검정 사선 띠
