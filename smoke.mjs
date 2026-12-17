@@ -102,8 +102,15 @@ try {
   await play.click()
   if(await page.locator('#boot').isVisible())await page.click('#boot')
   await checkTask(7,true)
+  // 곁에서 기다리기(타임랩스): 길게 눌러 앉으면 화면 위 기록이 뜨고, 익으면 스스로 일어난다
   await interact()
-  await page.locator('#task').filter({hasText:'수확'}).waitFor({timeout:45000})
+  await page.locator('#tl.on').waitFor({timeout:5000})
+  console.log('timelapse on')
+  await page.locator('#task').filter({hasText:'수확'}).waitFor({timeout:60000})
+  await page.locator('#tl:not(.on)').waitFor({state:'attached',timeout:15000})
+  await page.waitForFunction(()=>!document.body.classList.contains('tl-on'))
+  await page.waitForTimeout(2600) // 일어나는 카메라 연출이 끝날 때까지
+  console.log('timelapse off')
   for(let step=7;step<11;step++){
     await checkTask(step)
     await interact()

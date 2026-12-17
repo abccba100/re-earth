@@ -1,0 +1,61 @@
+/* 곁에서 기다리기(타임랩스): HUD는 물러나고, 필름 질감과 단말기 기록만 남는다 */
+#tl{position:fixed;inset:0;z-index:30;pointer-events:none;--night:0;--blur:0}
+/* HUD 페이드: 숨기지 않고 투명하게 (되돌아올 때 그대로 돌아옴) */
+#hud>*{transition:opacity .9s ease}
+body.tl-on #hud>*{opacity:0!important;pointer-events:none!important;transition:opacity .6s ease}
+body.tl-on #shade{opacity:.4;transition:opacity 1.2s}
+
+/* 잔상(긴 노출): 렌더 직후 프레임을 쌓은 캔버스를 살짝 겹친다 */
+#tl .tl-ghost{position:absolute;inset:0;width:100%;height:100%;opacity:calc(var(--blur)*.55);
+ filter:saturate(.7) sepia(.14) contrast(1.07) brightness(.94)}
+
+/* 필름: 짙은 비네트, 은은한 노출 흔들림, 밤에는 더 깊어짐 */
+#tl .tl-film{position:absolute;inset:0;opacity:0;transition:opacity 1.6s ease;
+ background:radial-gradient(ellipse 75% 70% at 50% 48%,transparent 40%,#0a0604c0 100%),
+  radial-gradient(ellipse at 50% 120%,#1a0e0560,transparent 60%);
+ box-shadow:inset 0 0 calc(120px + 140px*var(--night)) #000c}
+#tl .tl-film:after{content:"";position:absolute;inset:-50%;opacity:.13;mix-blend-mode:overlay;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .9 0 0 0 0 .75 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+ animation:tl-grain .5s steps(4) infinite}
+#tl.on .tl-film{opacity:1;animation:tl-expo 3.7s steps(1) infinite}
+@keyframes tl-grain{25%{translate:-4% 3%}50%{translate:3% -2%}75%{translate:-2% -4%}}
+@keyframes tl-expo{0%{filter:brightness(1)}23%{filter:brightness(1.06)}24%{filter:brightness(1)}61%{filter:brightness(.95)}62%{filter:brightness(1)}}
+
+/* 위아래 영화 띠 */
+#tl .tl-bar{position:absolute;left:0;right:0;height:7.5vh;background:#060504;transition:transform 1.4s cubic-bezier(.6,0,.2,1)}
+#tl .tl-bar.top{top:0;transform:translateY(-101%)}
+#tl .tl-bar.bot{bottom:0;transform:translateY(101%)}
+#tl.on .tl-bar{transform:none}
+
+/* 기록 시각: 오른쪽 위 작은 단말기 */
+#tl .tl-clock,#tl .tl-log,#tl .tl-hint{opacity:0;transition:opacity 1s ease}
+#tl.on .tl-clock,#tl.on .tl-log{opacity:1;transition-delay:.9s}
+#tl.on .tl-hint{opacity:.55;transition:opacity 2s ease 3.5s}
+#tl .tl-clock{position:absolute;right:4.5%;top:calc(7.5vh + 26px);text-align:right;font-family:var(--mono);color:var(--amb);text-shadow:0 0 8px #eaa94c55,0 1px 2px #000}
+#tl .tl-clock small{display:block;font-size:11px;letter-spacing:3px;color:var(--amb-dim)}
+#tl .tl-clock small i{display:inline-block;width:7px;height:7px;margin-right:9px;vertical-align:1px;border-radius:50%}
+#tl .tl-clock b{display:block;margin:6px 0 2px;font:700 44px/1 var(--cond);letter-spacing:.04em;color:var(--amb-hi)}
+#tl .tl-clock b span{color:inherit;font:inherit}
+#tl .tl-clock em{display:block;font:12px var(--mono);font-style:normal;letter-spacing:2px;color:var(--ink);opacity:.8}
+#tl .tl-clock u{display:block;margin:10px 0 0 auto;width:180px;height:3px;background:repeating-linear-gradient(90deg,#eaa94c30 0 6px,transparent 6px 8px)}
+#tl .tl-clock s{display:block;height:100%;margin-left:0;background:repeating-linear-gradient(90deg,var(--life) 0 6px,transparent 6px 8px);box-shadow:0 0 6px #93d87355}
+
+/* 성장 기록: 왼쪽 위 인광 단말기 (오른쪽 위 시계와 짝. 아래쪽에 두면 왼쪽 화분을 가린다) */
+#tl .tl-log{position:absolute;left:4.5%;top:calc(7.5vh + 26px);width:min(480px,36vw);margin:0;padding:12px 18px 12px 16px;list-style:none;
+ background:var(--brk),linear-gradient(#eaa94c08,#eaa94c02),#0b0906b8;border:1px solid var(--hair);backdrop-filter:blur(2px) saturate(.6);
+ font:13.5px/1.75 var(--mono);font-family:var(--mono),'Apple SD Gothic Neo';color:var(--ink);text-shadow:0 0 6px #eaa94c30}
+#tl .tl-log:before{content:"▥　EVO　/　재배 일지";display:block;margin-bottom:4px;font-size:11px;letter-spacing:3px;color:var(--amb)}
+#tl .tl-log li{display:flex;gap:12px;align-items:baseline;transition:opacity .8s;animation:tl-type .9s steps(26) both}
+#tl .tl-log li:last-child:after{content:"";flex:none;width:.55em;height:1em;align-self:center;background:var(--amb);opacity:.7;animation:rec 1s steps(1) infinite}
+#tl .tl-log time{flex:none;color:var(--amb-dim);font-size:12px;letter-spacing:1px}
+#tl .tl-log b{flex:none;margin:0;color:var(--life);font-weight:600;text-shadow:0 0 8px #93d87366}
+#tl .tl-log li span{color:inherit;word-break:keep-all}
+#tl .tl-log li.sys span,#tl .tl-log li.dim span{color:var(--mute)}
+@keyframes tl-type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+
+/* 나가는 법 안내 */
+#tl .tl-hint{position:absolute;right:4.5%;bottom:calc(7.5vh + 30px);font:11px var(--mono);letter-spacing:3px;color:var(--mute)}
+
+@media(prefers-reduced-motion:reduce){
+ #tl .tl-film:after,#tl.on .tl-film,#tl .tl-log li{animation:none}
+}

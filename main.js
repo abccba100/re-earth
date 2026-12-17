@@ -7,6 +7,9 @@ import {world} from './world.js'
 import {start,restore,act,goal,growth} from './game.js'
 import {sound,mute,hold} from './audio.js'
 import {controls,shake,punch} from './controls.js'
+import {setMuted as lampMute} from './lampaudio.js'
+import {createTimelapse} from './timelapse.js'
+import './timelapse.css'
 const $=id=>document.getElementById(id)
 function init(){
  try{return world()}catch(error){
@@ -16,7 +19,7 @@ function init(){
  }
 }
 import {createFocus} from './focus.js'
-const {camera,draw,effect,interactables,poke}=init()
+const {camera,scene,draw,effect,interactables,poke,lampEvent,setTimeOfDay}=init()
 const focus=createFocus(camera,interactables)
 let looked=null
 // 조준점 아래 작은 글씨: 목표가 아닌 물체를 보고 있을 때 이름과 살펴보기 안내
@@ -27,17 +30,23 @@ const goalKey=()=>goal(s,s.elapsed)[0]
 const storage='re-earth.01'
 let s=start(),canSave=true
 try{s=restore(localStorage.getItem(storage))}catch{canSave=false}
-let playing=false,fast=false,auto=false,muted=false,keys={},last=performance.now(),clock=0,spoken=0,saveTime=0
+let playing=false,auto=false,muted=false,keys={},last=performance.now(),clock=0,spoken=0,saveTime=0
 const points={
  pod:[-4.4,.93,2,'동면실'],desk:[4.8,1,2,'작업대'],tap:[-4.8,1.3,-2,'정수 장치'],panel:[4.8,1.45,-2,'배전반'],
  pot:[0,1.22,-3.65,'재배대'],left:[-.85,1.2,-3.65,'왼쪽 화분'],right:[.85,1.2,-3.65,'오른쪽 화분'],door:[0,1.6,5.9,'온실']
 }
-try{muted=localStorage.getItem("re-mute")==="1";mute(muted)}catch{}
+try{muted=localStorage.getItem("re-mute")==="1";mute(muted);lampMute(muted)}catch{}
+// 재배등 사건: EVO 대사와 충돌 순간 고개가 천장 쪽으로 들리는 반응
+lampEvent.onLine=(text,sec)=>say(text,sec)
+lampEvent.onLook=p=>{if(!auto)ctl.view.tp=Math.max(ctl.view.tp,p)}
+// 곁에서 기다리기(타임랩스): 화분 앞에 앉아 시간이 흐르는 걸 지켜본다
+const plantPos=new T.Vector3(0,1.13,-3.65)
+const tl=createTimelapse({camera,scene,getPlantPos:()=>plantPos,muted:()=>muted})
 function save(){try{localStorage.setItem(storage,JSON.stringify(s))}catch{canSave=false}}
 function say(text,seconds=6){$('words').textContent=text;spoken=clock+seconds}
 function label(){ $('play').textContent=s.step?'이어서 하기':'탐사 시작';$('play').disabled=false }
 function launch(){
- lootUntil=0;playing=true;auto=false;fast=false
+ lootUntil=0;playing=true;auto=false;tl.stop(clock)
  $('hud').classList.remove('clean')
  $('boot').hidden=!!s.step
  if(!s.step){
@@ -75,10 +84,10 @@ function modal(tag,h,p,buttons){
  }
  box.showModal()
 }
-function help(){modal('FIELD GUIDE','조작 방법','W A S D　걷기　/　Shift　달리기\n화면 클릭　시점 고정 (마우스로 바로 둘러보기)\n마우스 드래그　둘러보기 (고정하지 않을 때)\nE　행동 (길게 표시가 있으면 계속 누르기)\nI　복원 키트\nJ　연구 기록　/　Esc　일시 정지 (시점 고정도 풀림)\n\n대상 물체나 호박색 위치 표시를 누르면 목표로 이동해요. 시점 고정 중에는 가운데 점을 대상에 맞추고 클릭하세요. 길게 하는 행동은 마우스를 누르고 있으면 돼요. 화분을 관찰할 때 E를 누르면 시간이 빨리 흐릅니다.',[['확인']])}
+function help(){modal('FIELD GUIDE','조작 방법','W A S D　걷기　/　Shift　달리기\n화면 클릭　시점 고정 (마우스로 바로 둘러보기)\n마우스 드래그　둘러보기 (고정하지 않을 때)\nE　행동 (길게 표시가 있으면 계속 누르기)\nI　복원 키트\nJ　연구 기록　/　Esc　일시 정지 (시점 고정도 풀림)\n\n대상 물체나 호박색 위치 표시를 누르면 목표로 이동해요. 시점 고정 중에는 가운데 점을 대상에 맞추고 클릭하세요. 길게 하는 행동은 마우스를 누르고 있으면 돼요. 식물이 자라는 동안 화분 앞에서 E를 길게 누르면 곁에 앉아 기다릴 수 있어요. 아무 키나 누르면 일어납니다.',[['확인']])}
 function reset(){modal('RESET','처음부터 시작할까요?','이 브라우저에 저장된 진행 상황이 사라집니다.',[['취소'],['초기화',()=>{s=start();save();launch()}]])}
 function journal(){modal('ARCHIVE　/　07','마지막 근무일','2187.03.05　식물학자 한이솔\n\n“오늘 마지막 토마토를 아이들과 나눠 먹었다. 유나는 씨앗을 삼키면 배 속에 숲이 생기냐고 물었다. 세 알은 말려서 7번 캡슐에 넣어 두었다. 누군가 이걸 발견한다면 첫 열매는 꼭 당신이 먹었으면 좋겠다.”'+(s.harvest?'\n\n2314.04.17　첫 수확 기록 완료.':' '),[['닫기']])}
-function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 이 브라우저에 자동 저장됩니다.':'저장 공간을 사용할 수 없습니다.',[['계속하기'],['조작법',help],['기록',journal],[muted?'음향 켜기':'음향 끄기',()=>{muted=!muted;mute(muted);try{localStorage.setItem('re-mute',muted?'1':'0')}catch{}menu()}],['처음부터',reset],['타이틀',()=>{playing=false;ctl.release();$('title').hidden=false;$('hud').hidden=true;label()}]])}
+function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 이 브라우저에 자동 저장됩니다.':'저장 공간을 사용할 수 없습니다.',[['계속하기'],['조작법',help],['기록',journal],[muted?'음향 켜기':'음향 끄기',()=>{muted=!muted;mute(muted);lampMute(muted);try{localStorage.setItem('re-mute',muted?'1':'0')}catch{}menu()}],['처음부터',reset],['타이틀',()=>{playing=false;ctl.release();$('title').hidden=false;$('hud').hidden=true;label()}]])}
 $('boot').onclick=()=>$('boot').hidden=true;$('play').onclick=launch;$('pause').onclick=menu;$('help').onclick=help
 const target=()=>points[goal(s,s.elapsed)[0]]
 const distance=()=>Math.hypot(target()[0]-camera.position.x,target()[2]-camera.position.z)
@@ -127,10 +136,11 @@ function fuseBoard(){
  renderBoard()
 }
 function perform(solved=false){
+ if(tl.active)return
  if(!near()){auto=true;return}
  const [key,,flag]=goal(s,s.elapsed)
  if(s.done){finish();return}
- if(!flag){poke(0,clock,.8);sound('poke');auto=!fast;fast=!fast;say(fast?'관찰 모드입니다. 작은 변화가 보이시나요?':'실시간 관찰로 돌아왔습니다.',3);return}
+ if(!flag){if(!tl.active){poke(0,clock,.6);ctl.release();keys={};tl.start(clock,s)}return}
  if(flag==='power'&&solved!==true){fuseBoard();return}
  const line=act(s,key,s.elapsed)
  if(line){
@@ -163,6 +173,8 @@ $('pin').onclick=()=>{auto=true}
 addEventListener('keydown',e=>{
  if(!playing||box.open||e.repeat)return
  if(!$('boot').hidden){$('boot').hidden=true;return}
+ // 타임랩스 중에는 아무 키나 누르면 일어난다(그 키로 다른 행동은 하지 않음)
+ if(tl.active){if(!tl.leaving)tl.stop(clock);e.preventDefault();return}
  keys[e.code]=true
  // E는 행동 버튼이 떠 있으면 행동만, 없을 때만 살펴보기 (한 번 누름에 둘 다 일어나지 않게)
  if(e.code==='KeyE'&&!e.defaultPrevented&&$('action').hidden)examine()
@@ -184,7 +196,7 @@ function examine(){
  return true
 }
 const canvas=document.querySelector('canvas')
-canvas.addEventListener('mousedown',e=>{if(e.button===0&&ctl.locked&&playing&&!box.open&&!aimed())examine()})
+canvas.addEventListener('mousedown',e=>{if(tl.active){if(!tl.leaving)tl.stop(clock);return}if(e.button===0&&ctl.locked&&playing&&!box.open&&!aimed())examine()})
 // 목표 클릭: 멀면 걸어가고, 이미 앞이면 즉시 행동은 바로 하고 길게 누르는 행동은 E를 안내
 const pick=()=>{
  if(near()){
@@ -206,7 +218,7 @@ const aimed=()=>{
 }
 targeting(canvas,camera,target,()=>ctl.select(),()=>playing&&!box.open&&$('boot').hidden&&!auto&&!ctl.locked)
 const ctl=controls(canvas,{
- ready:()=>playing&&!box.open,grab:()=>{auto=false},select:pick,aimed,step:()=>sound('step'),
+ ready:()=>playing&&!box.open&&!tl.active,grab:()=>{auto=false},select:pick,aimed,step:()=>sound('step'),
  escape:()=>{if(playing&&!box.open){menuAt=performance.now();$('hud').classList.remove('clean');menu()}}
 })
 function move(dt){
@@ -234,7 +246,6 @@ function move(dt){
  const hit=(a,b)=>Math.abs(a)<1.72&&b<-2.72&&b>-4.55
  if(!hit(nx,p.z))p.x=nx
  if(!hit(p.x,nz))p.z=nz
- if(fast&&!auto&&distance()>2.35)fast=false
  ctl.apply(camera,dt,Math.hypot(dx,dz))
 }
 function ui(){
@@ -250,8 +261,8 @@ function ui(){
  pin.style.top=T.MathUtils.clamp(behind?52:50-50*marker.y,28,66)+'%'
  pin.textContent='◇　'+name+'　'+distance().toFixed(1)+' m'
  $('action').hidden=!near()
- const hold=([1,2,3,4,8,9].includes(s.step)||s.step===7&&!grow)?(s.step===4?1050:620):0
- const caption=grow?(fast?'실시간으로 돌아가기':'관찰하기　×20'):task
+ const hold=grow?900:([1,2,3,4,8,9].includes(s.step)||s.step===7)?(s.step===4?1050:620):0
+ const caption=grow?'곁에서 기다리기':task
  if($('action').dataset.caption!==caption){
   $('action').dataset.caption=caption
   $('action').dataset.hold=hold||''
@@ -262,7 +273,7 @@ function ui(){
  if(lookTip.textContent!==tip){lookTip.textContent=tip;lookTip.hidden=!tip}
  $('loot').hidden=clock>lootUntil
  refreshItems()
- $('task').textContent=grow?['발아 준비','새싹','성장','개화','결실'][Math.floor(g*5)]+'　'+Math.floor(g*100)+'%'+(fast?'　×20':''):s.done?'온실 개방 완료':task
+ $('task').textContent=grow?['발아 준비','새싹','성장','개화','결실'][Math.floor(g*5)]+'　'+Math.floor(g*100)+'%':s.done?'온실 개방 완료':task
  $('oxygen').textContent=Math.round(64+g*7+(s.right?2:0))+'%'
  $('power').textContent=s.power?'85 W':'80 W'
  $('dialog').hidden=clock>spoken
@@ -274,16 +285,20 @@ function frame(now){
  camera.lookAt(-1.44,1.35,-3.65)
  }else if(!box.open){
  const prev=growth(s,s.elapsed)
- s.elapsed+=dt*(fast?20:1)
+ const t=tl.update(dt,clock,s)
+ s.elapsed+=dt*t.timeScale
+ setTimeOfDay(t)
  const g=growth(s,s.elapsed)
  if(prev<.12&&g>=.12){sound('sprout');say('광합성 반응 확인. 이 신호를 마지막으로 기록한 건… 127년 전입니다.')}
- if(prev<1&&g===1){fast=false;say('빨갛게 익었네요. 첫 열매를 수확해 주세요.')}
+ if(prev<1&&g===1)say('빨갛게 익었네요. 첫 열매를 수확해 주세요.')
  if(clock>saveTime){saveTime=clock+2;save()}
- move(dt)
+ if(t.cameraPose){camera.position.copy(t.cameraPose.position);camera.quaternion.copy(t.cameraPose.quaternion)}
+ else move(dt)
  }
- looked=focus.update(dt,{goalKey:goalKey(),enabled:playing&&!box.open&&$('boot').hidden&&!auto})
+ looked=focus.update(dt,{goalKey:goalKey(),enabled:playing&&!box.open&&$('boot').hidden&&!auto&&!tl.active})
  if(!playing||box.open)ctl.release()
  draw(s,clock,!playing,dt,holding)
+ tl.afterRender(canvas)
  if(playing)ui()
  requestAnimationFrame(frame)
 }

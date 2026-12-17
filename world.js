@@ -7,6 +7,7 @@ import {landscape} from './landscape.js'
 import {createPlant} from './plant.js'
 import {growth} from './game.js'
 import {weather} from './weather.js'
+import {createLampEvent} from './lampevent.js'
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js'
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js'
 import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js'
@@ -52,13 +53,18 @@ export function world(){
  resize();window.addEventListener('resize',resize)
  const {effect,update,burst}=gardening(scene),chamber=greenhouse(scene),sky=landscape(scene),equipment=props(scene)
  interior(scene)
+ // 천장 형광관(조명 영향을 안 받는 재질): 정전·밤에 혼자 하얗게 남지 않게 실내 밝기를 따라가게 모아 둔다
+ const ceilTint=new T.Color(0xffecd0),ceilMats=[];scene.traverse(o=>{const m=o.material;if(o.isMesh&&m?.isMeshBasicMaterial&&m.color.equals(ceilTint)&&!ceilMats.includes(m))ceilMats.push(m)})
+ const ceilBase=ceilMats.map(m=>m.color.clone())
  const add=(o,x,y,z)=>{scene.add(o);o.position.set(x,y,z);return o}
- scene.add(new T.HemisphereLight(0xcfc2a8,0x3a3632,.42))
+ const hemi=new T.HemisphereLight(0xcfc2a8,0x3a3632,.42);scene.add(hemi)
  scene.fog=new T.Fog(0x2a241c,9,30)
  const sun=add(new T.DirectionalLight(0xffbe84,2.25),4,4,-8)
  const point=(x,y,z,c,p,d)=>add(new T.PointLight(c,p,d),x,y,z)
- point(-3,3,1,0xb3ddff,12,7);const flick=point(3,3,1,0xffdc9b,13,7)
- point(0,2.9,-5,0xffb472,13,6)
+ const cool=point(-3,3,1,0xb3ddff,12,7),flick=point(3,3,1,0xffdc9b,13,7)
+ const back=point(0,2.9,-5,0xffb472,13,6)
+ // 실내 조명 기준 세기: 매 프레임 여기로 되돌린 뒤 재배등 사건(정전)·타임랩스(밤) 배율을 곱한다
+ const roomLights=[hemi,cool,flick,back],roomBase=roomLights.map(l=>l.intensity)
  point(-4,2,3,0xff4518,4,3)
  // 재배등: 아래로 비추는 스포트라이트, 식물 그림자를 재배대에 떨어뜨린다
  const lamp=add(new T.SpotLight(0xffe6b0,0,4.2,1.05,.55,1.6),0,2.16,-3.6)
@@ -111,6 +117,15 @@ export function world(){
  amber.map=new T.CanvasTexture(lightMap)
  const glowBar=add(new T.Sprite(amber),0,2.18,-3.53)
  glowBar.scale.set(3.7,.48,1)
+ // 재배등 고장 사건: 켜짐 → 충돌·스파크 → 깨짐 → 비상등 → 퓨즈 교체 후 재점등 (조명 세기는 lampEvent가 맡는다)
+ const lampEvent=createLampEvent(scene,{lampLight:lamp,glowBar,lampParts:parts.lamp,roomLights,power:4.5})
+ // 재배등 앞면 환기구: 공용 검정 재질이라 검은 구멍처럼 떠 보였다 → 이 메시만 따로 바랜 금속 + 켜지면 안쪽 열기가 비치게
+ const ventMat=new T.MeshStandardMaterial({color:0x3a352e,roughness:.8,metalness:.3,emissive:0xff9a48,emissiveIntensity:0})
+ parts.lamp.traverse(m=>{if(m.isMesh&&!m.material.isMeshBasicMaterial&&m.material.color?.getHex()===0x0e1315)m.material=ventMat})
+ const lampMats=[];parts.lamp.traverse(m=>{if(m.isMesh&&m.material?.isMeshBasicMaterial&&!lampMats.includes(m.material))lampMats.push(m.material)})
+ // 하루 시각 배율(타임랩스): 재배등·실내등·바깥 해. 기본은 모두 1
+ const tod={lampLevel:1,roomLevel:1,outsideDim:1},sunBase=sun.intensity
+ function setTimeOfDay(o){tod.lampLevel=o?.lampLevel??1;tod.roomLevel=o?.roomLevel??1;tod.outsideDim=o?.outsideDim??1}
  const dust=new T.BufferGeometry(),pos=Array.from({length:1200},(_,i)=>(Math.random()-.5)*[10,4,9][i%3])
  dust.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  const motes=add(new T.Points(dust,new T.PointsMaterial({size:.012,color:0xffe1a1,transparent:true,opacity:.5})),0,2,0)
@@ -120,14 +135,23 @@ export function world(){
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
  const g=title?1:growth(s,s.elapsed)
  plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
- lamp.intensity=title||s.power?4.5:0 // 잎 끝이 등에 가까워 6이면 하얗게 뜬다
- lamp.castShadow=lamp.intensity>0
  if((shadowTick-=dt)<=0){shadowTick=.5;plants.forEach(p=>p.group.traverse(o=>{if(o.isMesh)o.castShadow=true}));composer&&(skip=[],scene.traverse(o=>{linear(o);const m=o.material;if(o.isSprite||o.isPoints||m&&(Array.isArray(m)?m.some(x=>x.transparent):m.transparent||m.isMeshBasicMaterial&&!m.depthWrite))skip.push(o)}))}
- glowBar.visible=title||!!s.power
  amber.opacity=.56+Math.sin(time*2)*.05
  doors.forEach((d,i)=>d.position.x=T.MathUtils.damp(d.position.x,(i?1:-1)*(s.done?2.44:.81),2,dt))
+ roomLights.forEach((l,i)=>l.intensity=roomBase[i])
  // 고장 나가는 천장등
  flick.intensity=(time%11)<.5&&Math.sin(time*53)>0?2:13
+ lampEvent.update(dt,time,title?{power:true}:s,title)
+ if(!title){
+  const L=tod.lampLevel,R=tod.roomLevel
+  lamp.intensity*=L;amber.opacity*=L
+  if(L<1)lampMats.forEach(m=>m.color.multiplyScalar(L))
+  roomLights.forEach(l=>l.intensity*=R)
+  sun.intensity=sunBase*tod.outsideDim
+ }else sun.intensity=sunBase
+ ventMat.emissiveIntensity=.12*Math.min(1.5,lamp.intensity/4.5)
+ const room=Math.min(1,back.intensity/roomBase[3])
+ ceilMats.forEach((m,i)=>m.color.copy(ceilBase[i]).multiplyScalar(.04+.96*room**1.6))
  motes.position.y=2+Math.sin(time*.2)*.15
  if(composer){quality(dt);composer.render(dt)}else renderer.render(scene,camera)
  }
@@ -156,7 +180,7 @@ export function world(){
  }
  // 식물 찌르기: 흔들림 + 꽃가루
  function poke(i,time,strength=1){const p=plants[i];if(!p.group.visible)return;p.poke(time,strength);burst('pollen',time,[[0,-.85,.85][i],1.4,-3.65])}
- return {camera,draw,effect,interactables,poke,burst}
+ return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay}
 }
 
 // 문판 그림(캔버스): 도장면 + 긁힘 + 녹물 + 가장자리 리벳. kind=hazard면 바랜 노랑·검정 사선 띠
