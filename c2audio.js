@@ -166,3 +166,11 @@ export function shutter(){
  tone(t+1.5,{hz:50,to:36,peak:.8,a:.002,len:.7})
  burst(t+1.5,{peak:.5,a:.001,len:.3,type:'lowpass',freq:500,brown:true})
 }
+
+// ── 신호 ──
+// 모스 점 넷(H): 700Hz 사인, 점 80ms · 간격 80ms. reps번 반복(사이 1.1초 쉼)
+export function morse(reps=2){
+ if(!ready())return
+ const t=now()
+ for(let r=0;r<reps;r++)for(let i=0;i<4;i++)tone(t+r*1.75+i*.16,{hz:700,peak:.12,a:.004,len:.08})
+}

@@ -258,8 +258,9 @@ export function landscape(scene) {
   scene.add(dust)
 
   // 돌풍(빛이 어두워짐)과 먼 번개
-  let gStart=14,gLen=8,boltAt=22,bolt=-9
-  return t=>{
+  let gStart=14,gLen=8,boltAt=22,bolt=-9,storm=0
+  // 2장 먼지 폭풍: setStorm(0~1)로 돌풍 세기를 그 아래로 내려가지 않게 붙잡는다
+  const step=t=>{
     for(let j=0;j<p.length;j+=3){
       p[j]+= .018+.012*Math.sin(j+t)
       if(p[j]>11)p[j]-=22
@@ -267,7 +268,7 @@ export function landscape(scene) {
     geom.attributes.position.needsUpdate=true
     dust.position.y=Math.sin(t*.5)*.2
     if(t>gStart+gLen){gStart=t+18+rand()*26;gLen=6+rand()*5}
-    const u=(t-gStart)/gLen,gust=u>0&&u<1?Math.sin(u*Math.PI)**2:0
+    const u=(t-gStart)/gLen,gust=Math.max(storm,u>0&&u<1?Math.sin(u*Math.PI)**2:0)
     sheetMap.offset.x=(sheetMap.offset.x+.0006+gust*.004)%1
     sheetMap.offset.y=Math.sin(t*.13)*.04
     sheet.opacity=.22+gust*.55
@@ -279,4 +280,6 @@ export function landscape(scene) {
     hazeMat.opacity=.1+gust*.45
     dust.material.opacity=.45+gust*.35
   }
+  step.setStorm=k=>{storm=Math.max(0,Math.min(1,k||0))}
+  return step
 }

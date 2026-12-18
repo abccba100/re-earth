@@ -6,6 +6,8 @@ import {props} from './props.js'
 import {landscape} from './landscape.js'
 import {createPlant} from './plant.js'
 import {growth} from './game.js'
+import {beanGrowth,sunGrowth,chapterOf} from './game2.js'
+import {createChapter2Scene} from './chapter2-scene.js'
 import {weather} from './weather.js'
 import {createLampEvent} from './lampevent.js'
 import {createViewmodel} from './viewmodel.js'
@@ -56,6 +58,8 @@ export function world(){
  const vm=createViewmodel(camera,scene,renderer)
  const {effect,update,burst}=gardening(scene),chamber=greenhouse(scene),sky=landscape(scene),equipment=props(scene)
  interior(scene)
+ // 2장 「작은 온실」 소품: 온실(z 6~12) 위에 덧붙인다. 1장 끝(문이 열린 뒤)부터 보인다
+ const c2=createChapter2Scene(scene)
  // 천장 형광관(조명 영향을 안 받는 재질): 정전·밤에 혼자 하얗게 남지 않게 실내 밝기를 따라가게 모아 둔다
  const ceilTint=new T.Color(0xffecd0),ceilMats=[];scene.traverse(o=>{const m=o.material;if(o.isMesh&&m?.isMeshBasicMaterial&&m.color.equals(ceilTint)&&!ceilMats.includes(m))ceilMats.push(m)})
  const ceilBase=ceilMats.map(m=>m.color.clone())
@@ -104,6 +108,8 @@ export function world(){
   ['pot','재배대',[0,1.22,-3.65]],['left','왼쪽 화분',[-.85,1.2,-3.65]],['right','오른쪽 화분',[.85,1.2,-3.65]],['door','온실',[0,1.6,5.9]],
   ['bench','종자 은행'],['lamp','재배등'],['window','관측창'],['plate','벙커 번호판']
  ].map(([key,name,point])=>({key,name,object3D:things[key],point:point||center(things[key])}))
+ // 2장 대상은 chapter:2 표시: 1장 동안에는 조준·강조하지 않는다
+ for(const it of c2.interactables)interactables.push({...it,chapter:2})
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128
  const ctx=shadowCanvas.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
  grad.addColorStop(0,'#000e');grad.addColorStop(1,'#0000');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
@@ -136,6 +142,8 @@ export function world(){
  const fov=T.MathUtils.damp(camera.fov,64-6*holding,8,dt)
  if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
+ const ch2=!title&&chapterOf(s)===2&&s.c2,t2=s.elapsed||0
+ c2.update(dt,time,ch2?s:{},{visible:!title&&!!s.done,growth:ch2?{bean:beanGrowth(s.c2,t2),sun:sunGrowth(s.c2,t2)}:{bean:0,sun:0},viewer:camera.position})
  vm.update(dt,time,title?{soil:true}:s)
  const g=title?1:growth(s,s.elapsed)
  // 옆 화분: 막 심었으면(이번 판에 false→true) 손이 물러난 뒤 새싹이 천천히 올라온다. 불러온 저장은 바로 다 자란 모습
@@ -205,7 +213,7 @@ export function world(){
  }
  // 식물 찌르기: 흔들림 + 꽃가루
  function poke(i,time,strength=1){const p=plants[i];if(!p.group.visible)return;p.poke(time,strength);burst('pollen',time,[[0,-.85,.85][i],1.4,-3.65])}
- return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay,vm,fruitSpot}
+ return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay,vm,fruitSpot,c2,sky}
 }
 
 // 문판 그림(캔버스): 도장면 + 긁힘 + 녹물 + 가장자리 리벳. kind=hazard면 바랜 노랑·검정 사선 띠

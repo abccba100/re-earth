@@ -107,7 +107,7 @@ if(box){
  const screws=['tl','tr','bl','br'].map(k=>{const s=document.createElement('i');s.className='screw '+k;return s})
  const wm=document.createElement('div');wm.className='wm';wm.innerHTML='<span></span><i></i><u></u>'
  box.append(top,scr,bot,...screws)
- const kinds=[['BUNKER','menu'],['FIELD GUIDE','help'],['ARCHIVE','journal'],['FIELD KIT','kit'],['POWER','power'],['RESET','reset'],['CHAPTER','complete']]
+ const kinds=[['BUNKER','menu'],['FIELD GUIDE','help'],['ARCHIVE','journal'],['FIELD KIT','kit'],['POWER','power'],['NUTRIENT','nutrient'],['SIGNAL','signal'],['RESET','reset'],['CHAPTER','complete']]
  const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])
  // 전력 계기: #watts 글자를 읽어 막대·바늘을 움직인다(#board는 매번 다시 그려지므로 그 바깥에 둔다)
  function meter(){
@@ -131,7 +131,14 @@ if(box){
    copy.innerHTML='<span class="stamp">REC 07-A ─ 인쇄 2314.04.17 03:12 ─ 손상 섹터 3</span>'
     +parts.map((t,i)=>'<span class="para">'+esc(t)+'</span>'+(i===1?'<span class="redact">█████ ███ ██████ ████ ███</span><span class="lost">[ 판독 불가 ─ 자기 매체 손상 ]</span>':'')).join('')
   }
-  if(kind==='complete'&&!copy.querySelector('.tx')){
+  // 2장: 통신 콘솔 수신 기록(점 넷 펄스) / 2장 완료도 송신이 아니라 수신 기록으로
+  const rx=kind==='signal'||kind==='complete'&&tag.includes('02')
+  if(rx&&!copy.querySelector('.tx')){
+   const bars=Array.from({length:44},(_,i)=>{const k=i%11,on=k<7&&k%2===0;return '<i style="--h:'+(on?.95:.12)+';--d:-'+(i*.05%1).toFixed(2)+'s"></i>'}).join('')
+   copy.insertAdjacentHTML('afterbegin','<span class="tx rx"><b>RX ─ 3.712 MHz → BUNKER 07</b><em>짧은 펄스 넷 · 11분 간격 · 2314.04.17 이후 계속</em><span class="wave">'+bars+'</span></span>')
+   copy.insertAdjacentHTML('beforeend','<span class="txe">'+(kind==='signal'?'■ 수신 중 ─ 발신 고도 지표면 ─ 응답 불가(안테나 손상)':'■ 수신 기록 저장 ─ 미확인 신호 1 ─ 다음 장 · 첫 번째 나무')+'</span>')
+  }
+  if(kind==='complete'&&!rx&&!copy.querySelector('.tx')){
    // 송신 기록: 머리줄 + 음성 파형 + 송신 결과
    const bars=Array.from({length:44},(_,i)=>'<i style="--h:'+(.25+Math.abs(Math.sin(i*1.7)*Math.cos(i*.37))*.75).toFixed(2)+';--d:-'+(i*.07%1).toFixed(2)+'s"></i>').join('')
    copy.insertAdjacentHTML('afterbegin','<span class="tx"><b>TX ─ BUNKER 07 → 전 주파수</b><em>2314.04.17 · 첨부 음성 07-A 한이솔 (2187.03.05)</em><span class="wave">'+bars+'</span></span>')

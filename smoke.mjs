@@ -114,6 +114,13 @@ try {
   for(let step=7;step<11;step++){
     await checkTask(step)
     await interact()
+    if(step===7){
+      // 첫 수확 뒤 한이솔의 기록이 문서로 펼쳐진다
+      await page.locator('#box[open]').waitFor()
+      assert.match(await page.locator('#heading').textContent(),/마지막 근무일/)
+      await page.locator('#buttons button').first().click()
+      await page.locator('#box').waitFor({state:'hidden'})
+    }
   }
   await page.locator('#box[open]').waitFor()
   console.log('end', await page.locator('#heading').textContent())

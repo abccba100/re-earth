@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {growth} from './game.js'
+import {waterNow} from './game2.js'
 
 // 화면 중앙 조준점으로 바라보는 물체를 찾고, 겹쳐 그리는 테두리 빛으로 강조한다.
 // 원래 재질은 건드리지 않는다: 같은 지오메트리를 쓰는 덧그림 메시를 자식으로 붙인다.
@@ -53,8 +54,48 @@ export function lines(key,s={}){
   :['07번 종자 은행. 등록 종자 214종, 남은 건 방울토마토 세 알뿐이었어요.','발아용 화분 하나, 백업 화분 둘. 처음부터 셋이 한 팀이었죠.']
  case 'lamp':return !s.power?['재배등이 꺼져 있습니다. 식물에겐 해가 필요해요.','전구는 멀쩡합니다. 문제는 전기예요.']
   :['지상의 햇빛을 흉내 내는 빛이에요. 파장 450과 660나노미터.','이 불빛이 지금 벙커에서 가장 따뜻한 겁니다.']
- case 'window':return s.done?['언젠가 저 땅에도 토마토가 자라겠죠.','모래바람이 조금 잦아들었어요. 기분 탓일까요?']
+ case 'window':if(s.c2)return ['폭풍 뒤라 관측창 밖이 더 어두워요. 온실 쪽 공기가 더 맑습니다.','저 바람 너머 어딘가에서 신호가 온다면… 아니에요, 기록부터 정리할게요.']
+  return s.done?['언젠가 저 땅에도 토마토가 자라겠죠.','모래바람이 조금 잦아들었어요. 기분 탓일까요?']
   :['지상 거주 가능성 0.3%. 저 바람 속에선 아무것도 자라지 못해요.','저 모래 언덕 아래에 도시가 있었습니다. 이름은… 기록이 손상됐어요.','바깥 기온 47도. 그래도 하늘 색은 예전 그대로랍니다.']
+ // ── 2장 「작은 온실」 (chapter2.md 7절) ──
+ case 'log':return !s.c2?.log
+  ?['클립보드에 정비 일지가 끼워져 있어요. 종이가 바스러질 것 같습니다.','마지막으로 이 온실에 들어온 사람의 글씨예요.']
+  :['도강현. 벙커 07 정비 책임자였습니다.','일지 뒷면에 아이 글씨로 점 네 개가 찍혀 있어요.','종이는 제가 스캔해 두었어요. 그대로 두셔도 됩니다.']
+ case 'tank':return !s.c2?.valve
+  ?['양액 탱크 3번. 바닥에 하얀 소금기만 말라붙어 있어요.','탱크 여섯 개 중 다섯 개는 금이 갔습니다. 이것 하나면 충분해요.']
+  :['수위 '+Math.floor(waterNow(s.c2,s.elapsed||0))+'리터. 물소리가 나는 온실은 오랜만입니다.','응축수가 1분에 1리터씩 다시 모입니다. 조급해하지 않아도 돼요.']
+ case 'valve':return !s.c2?.valve
+  ?['주 급수 밸브. 2241년 이후로 한 번도 돌아간 적이 없어요.','핸들에 녹이 슬었습니다. 천천히 돌려야 해요.']
+  :['압력 2.3바 유지 중. 배관이 아직은 버텨 줍니다.','밸브 이음새에서 물이 한 방울씩 맺혀요. 3초에 한 방울. 기록해 둘게요.']
+ case 'mixer':return !s.c2?.nutrient
+  ?['양액 배합기. A액, B액, 산. 병 세 개가 전부예요.','농도가 너무 진하면 뿌리가 타고, 너무 묽으면 굶습니다.']
+  :['배합 기록 저장 완료. 한이솔 박사 값과 비교해 오차 4%.','남은 원액으로 열한 번은 더 섞을 수 있어요.']
+ case 'freezer':return !s.c2?.vault
+  ?['종자 냉동고. 영하 18도. 127년 동안 한 번도 꺼지지 않았어요.','칸이 마흔 개인데 이름표가 남은 건 둘뿐이에요. B-2, C-4.']
+  :!s.c2?.zelkova
+  ?['C-4 칸은 잠겨 있습니다. 온실 산소 여유량 70% 이상에서만 열리게 설정돼 있어요.','누가 이런 조건을 걸어 뒀는지는 기록에 없습니다. 짐작은 가요.']
+  :['C-4 칸이 비었어요. 서리 자국이 씨앗 모양으로 남았습니다.','남은 칸 서른여덟 개는 비어 있어요. 처음부터 비어 있었는지는… 모르겠습니다.']
+ case 'hydro':return !s.c2?.beans
+  ?['수경 재배대. 흙 대신 양액 위에 뿌리를 띄웁니다.','물이 없으면 그냥 빈 수조예요.']
+  :!s.c2?.pods
+  ?['뿌리가 양액 쪽으로 하얗게 내려가고 있어요.','콩잎은 밤이 되면 접힙니다. 여긴 밤이 없지만요.','잎 세 장이 한 묶음이에요. 세 잎 클로버처럼.']
+  :['꼬투리를 딴 자리에 새 꽃이 올라옵니다.','콩 뿌리혹 확인. 흙을 살리는 첫 번째 일꾼이에요.']
+ case 'sunbed':return !s.c2?.sunflower
+  ?['화분 흙이 돌처럼 굳었어요. 부수고 적셔야 합니다.','해바라기 자리예요. 화분에 유나라고 긁힌 자국이 있어요.']
+  :['해바라기는 아직 봉오리예요. 꽃은 다음에 볼 수 있을 겁니다.','이 해바라기는 먹지 마세요. 나중에 독을 빨아들이게 할 거예요.','줄기가 재배등 쪽으로 고개를 돌렸어요.']
+ case 'lamp2':return !s.c2?.relamp
+  ?['형광관 수명이 다했습니다. 7초에 한 번씩 깜빡여요.','옆 칸은 빈 화분 위에서 괜히 켜져 있어요.']
+  :['재배등 10번 정상. 11번은 꺼 두었습니다.','관 하나를 옮겼을 뿐인데 이 줄이 살았어요.']
+ case 'vent1':case 'vent2':case 'vent3':return !s.c2||s.c2.storm==='none'
+  ?['환기창 레버. 지붕 창을 여닫습니다.','열어 두면 열기는 빠지지만 먼지가 들어와요.']
+  :s.c2.storm==='on'
+  ?['당겨 주세요. 시간이 없어요.','레버가 뻑뻑합니다. 끝까지 내려야 잠겨요.']
+  :['잠김 확인. 환기는 폭풍이 지나간 뒤에 할게요.','레버 손잡이에 모래가 끼었어요.']
+ case 'radio':return !s.c2?.zelkova
+  ?['통신 콘솔. 마지막 송신 기록은 2251년, 벙커 11과의 교신이에요.','수신기는 살아 있습니다. 들을 게 없었을 뿐이에요.']
+  :!s.c2?.done
+  ?['신호가 들어오고 있어요. 확인해 주세요.','LED가 네 번씩 깜빡입니다.']
+  :['점 넷. 11분마다. 방위 212도, 거리 약 38킬로미터.','안테나가 망가져서 대답은 못 해요. 듣기만 할 수 있습니다.','지상에서 오는 신호예요. 다시 말씀드려도 믿기지 않네요.']
  case 'plate':return ['벙커 07. 응답하는 다른 벙커는 아직 없습니다.','BIO / RESERVE. 생물 보존 구역이라는 뜻이에요.','페인트는 벗겨졌어도 숫자는 선명하네요.']
  }
  return ['특별한 건 없어 보여요.']
@@ -91,10 +132,12 @@ export function createFocus(camera,interactables,{reach=2.6}={}){
   })
  }
  function show(o,on){for(const ov of o.overlays.values())ov.visible=on}
+ let allow=null
  function aim(){
   ray.setFromCamera(center,camera)
   let best=null,dist=reach
   for(const o of items){
+   if(allow&&!allow(o.it))continue
    const origin=ray.ray.origin
    if(!o.box.containsPoint(origin)&&(!ray.ray.intersectBox(o.box,hit)||hit.distanceTo(origin)>dist))continue
    for(const h of ray.intersectObject(o.it.object3D,true)){
@@ -105,14 +148,15 @@ export function createFocus(camera,interactables,{reach=2.6}={}){
   }
   return best
  }
- function update(dt,{goalKey,enabled=true}={}){
-  time+=dt
+ // filter(it): 지금 장에서 다룰 대상만 조준·강조 (없으면 전부)
+ function update(dt,{goalKey,enabled=true,filter=null}={}){
+  time+=dt;allow=filter
   if((boxTime-=dt)<=0){boxTime=.5;for(const o of items)if(!o.poke)o.box.setFromObject(o.it.object3D)}
   camera.updateMatrixWorld()
   const f=enabled?aim():null
   focused=f?.it||null
   for(const o of items){
-   const hover=o===f,goal=enabled&&o.it.key===goalKey
+   const hover=o===f,goal=enabled&&o.it.key===goalKey&&(!allow||allow(o.it))
    const target=hover?.75+.25*Math.sin(time*6):goal?.5+.25*Math.sin(time*2.4):0
    o.amount=T.MathUtils.damp(o.amount,target,hover?14:6,dt)
    o.mix=T.MathUtils.damp(o.mix,hover?1:0,10,dt)

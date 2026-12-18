@@ -118,7 +118,7 @@ function geos(){
   base:col(0x46602a),edge:col(0x34491f),vein:col(0x73854a),tipC:col(0x405827)}),m:mat4(0,0,.52,.85)}])
  const sunCoty=new T.SphereGeometry(1,8,5);sunCoty.scale(.42,.12,1);sunCoty.translate(0,0,.9);paint(sunCoty,0x8f9a4d)
  const bud=budGeometry(),rays=raysGeometry()
- const leafMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.72,metalness:0,emissive:0x0b1404,emissiveIntensity:.35})
+ const leafMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.82,metalness:0,emissive:0x0b1404,emissiveIntensity:.2})
  const stemMat=new T.MeshStandardMaterial({color:0xffffff,roughness:.75,metalness:0})
  const podMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:0,emissive:0x0a1204,emissiveIntensity:.4})
  const budMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.68,metalness:0,emissive:0x0b1404,emissiveIntensity:.4})
@@ -137,10 +137,13 @@ const dustU={value:0}
 function dusty(m){
  m.onBeforeCompile=sh=>{
   sh.uniforms.uDust=dustU
+  // 온실 조명(호박색·낮은 조도)에 맞춰 잎을 약간 어둡고 채도 낮게: 밝고 평평한 초록이 떠 보이지 않게
   sh.fragmentShader='uniform float uDust;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));
+  diffuseColor.rgb=mix(vec3(lum),diffuseColor.rgb,.74)*vec3(.84,.82,.76);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.36,.27),uDust*.55);`)
  }
- m.customProgramCacheKey=()=>'crop-dust'
+ m.customProgramCacheKey=()=>'crop-dust-muted'
 }
 
 // 꼬투리: 길이 1(-Y로 매달림), 씨앗 자리마다 볼록, 끝은 부리처럼 휜다

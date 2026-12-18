@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>RE:EARTH — 마지막 씨앗</title>
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>RE:EARTH — 데모</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/theme.css">
 <body>
@@ -7,20 +7,30 @@
 <section id="title">
 <header><svg><use href="#leaf"/></svg> BIOSPHERE &nbsp;/&nbsp; 07 &nbsp;─&nbsp; 복구된 기록</header>
 <main><small>ARCHIVE LOG 07-A &nbsp; ─── &nbsp; EPISODE 01 &nbsp;마지막 씨앗</small>
-<h1>RE<span>:</span>EARTH</h1>
+<h1>RE<span>:</span>EARTH<em id="demoTag">DEMO</em></h1>
 <p>지표는 127년째 먼지 폭풍 속에 있다.<br>지하 벙커에서 깨어난 당신에게 남은 건 씨앗 세 알.</p>
-<button id="play" disabled>시설 연결 중…</button><button class="ghost" id="help">조작법</button></main>
-<footer><i></i> BUNKER 07 &nbsp; / &nbsp; 2314.04.17 <b>PROLOGUE &nbsp; V.02</b></footer>
+<button id="play" disabled>시설 연결 중…</button><button class="ghost" id="help">조작법</button>
+<div id="demoInfo">약 20분 · 데스크톱 · 키보드와 마우스 · 소리 켜기 권장</div>
+<div id="mobileNote" hidden>데스크톱에서 플레이해 주세요<br><small>이 데모는 키보드와 마우스가 필요합니다.</small></div></main>
+<footer><i></i> BUNKER 07 &nbsp; / &nbsp; 2314.04.17 <b>DEMO &nbsp; CH.01–02</b></footer>
 </section>
 <div id="hud" hidden>
-<div id="stats"><small>O₂ &nbsp;<strong id="oxygen"></strong>　 ϟ &nbsp;<strong id="power"></strong></small></div>
-<div id="mission"><small>마지막 씨앗　<span id="progress"></span></small><div id="task"></div><div id="track"><div id="meter"></div></div></div>
+<div id="stats"><small>O₂ &nbsp;<strong id="oxygen"></strong>　 ϟ &nbsp;<strong id="power"></strong><span id="waterStat" hidden>　 H₂O &nbsp;<strong id="water"></strong></span></small></div>
+<div id="mission"><small><span id="chapter">마지막 씨앗</span>　<span id="progress"></span></small><div id="task"></div><div id="track"><div id="meter"></div></div></div>
 <button id="items"></button><div id="loot" hidden></div><div id="dot"></div><button id="pin"></button>
 <div id="lower"><div id="dialog"><small>▥　EVO　/　07</small><div id="words"></div></div>
 <button id="action"></button></div>
 <div id="keys">WASD 이동　 Shift 달리기　 클릭 시점 고정　 E 행동　 I 키트　 J 기록　 H 화면 숨김　 ESC 메뉴</div>
 <button id="pause" class="ghost">Ⅱ</button></div>
 <div id="boot" hidden><div><small>RE:EARTH　 /　 2314.04.17</small><h2>동면 해제</h2><div>경과 시간　127년 43일<br>지상 거주 가능성　0.3%<br>응답 중인 벙커　0</div><hr><small>클릭하여 건너뛰기</small></div></div>
+<section id="demoEnd" hidden><div class="de-in">
+<small class="de-head">BUNKER 07 ─ 단말기 ─ 세션 종료</small>
+<pre id="deLog"></pre>
+<h2>RE:EARTH 데모를 플레이해 주셔서 감사합니다</h2>
+<dl><dt>총 플레이 시간</dt><dd id="deTime">--</dd><dt>도달한 장</dt><dd id="deChapter">--</dd></dl>
+<p class="de-next"><b>다음 장 · 첫 번째 나무</b>느티나무 씨앗 스무 알을 틔워 벙커에 첫 묘목을 세웁니다.<br>그리고 38 km 밖, 지표면에서 11분마다 들어오는 점 넷의 정체를 쫓습니다.</p>
+<div class="de-btns"><button id="deFeedback">의견 남기기 ↗</button><button class="ghost" id="deRestart">처음부터 다시</button><button class="ghost" id="deTitle">타이틀로</button></div>
+</div></section>
 <dialog id="box"><button id="closeBox" aria-label="닫기">×</button><small id="tag"></small><h2 id="heading"></h2><div id="copy"></div><div id="buttons"></div></dialog>
 <script type="module" src="/ui-fx.js"></script>
 <script type="module" src="/main.js"></script></body></html>

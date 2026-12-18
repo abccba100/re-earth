@@ -341,3 +341,12 @@ test('15. 인벤토리: 단계별 수량과 잠김 문구',()=>{
  // 상태를 바꾸지 않는다
  const before=JSON.stringify(s);inventory2(s);assert.equal(JSON.stringify(s),before)
 })
+
+test('총 플레이 시간(playTime)은 2장으로 넘어가도, 저장을 다시 읽어도 유지된다', () => {
+ const s1={version:1,step:11,elapsed:420,seeds:true,soil:true,seed:true,can:true,water:true,fuse:true,power:true,planted:10,harvest:true,left:true,right:true,done:true,playTime:512.5}
+ const s2=toChapter2(s1)
+ assert.equal(s2.playTime,512.5)
+ const back=restore2(JSON.stringify({...s2,playTime:900}))
+ assert.equal(back.chapter,2)
+ assert.equal(back.playTime,900)
+})

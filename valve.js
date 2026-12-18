@@ -136,7 +136,8 @@ export function createValve({camera,object3D,relief=[0,.2,0],setOpen=()=>{},tick
   if(e.code==='Escape'||e.code==='KeyS'||e.code==='KeyE'&&t>.4){exit();return}
   keys[e.code]=true
  },true)
- addEventListener('keyup',e=>{if(!active||!ours.includes(e.code))return;keys[e.code]=false;e.stopImmediatePropagation()},true)
+ // E를 뗀 것은 흘려보낸다: 행동 버튼(interaction.js)이 '뗌'을 받아야 다음 E 누르기가 먹는다
+ addEventListener('keyup',e=>{if(!active||!ours.includes(e.code))return;keys[e.code]=false;if(e.code!=='KeyE')e.stopImmediatePropagation()},true)
  addEventListener('pointerdown',e=>{
   if(!active||e.button!==0||e.target.closest?.('dialog'))return
   const [cx,cy]=handleXY();drag={a:Math.atan2(e.clientY-cy,e.clientX-cx)}

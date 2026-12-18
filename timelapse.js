@@ -38,6 +38,10 @@ const lampAt=h=>.05+.95*smooth(h-5.5)*(1-smooth(h-21.5))
 const sunAt=h=>smooth((h-5)/2.5)*(1-smooth((h-17.5)/2.5))
 
 export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}={}){
+ // 무엇을 지켜보는지: 기본은 1장 토마토. 2장은 start(clock,s,{growth,planted,grow,milestones,plantPos,pose})로 바꿔 넣는다
+ const DEF={growth:s=>growth(s,s.elapsed),planted:s=>s.planted||0,grow:GROW,milestones:MILESTONES,plantPos:null,pose:null}
+ let cfg=DEF
+ const plantPos=()=>cfg.plantPos||getPlantPos()
  let blurV=0,phase='off',t0=0,w=0,wFrom=0,speed=1,ripeAt=null,lp=1,sunLp=1,storm=0,seen=0,lastDay=0,startG=0
  const from={p:new T.Vector3(),q:new T.Quaternion()}
  const pose={position:new T.Vector3(),quaternion:new T.Quaternion()}
@@ -109,16 +113,17 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
   while(log.children.length>5)log.firstChild.remove()
   ;[...log.children].forEach((el,i,a)=>el.style.opacity=String(.35+.65*((i+1)/a.length)**1.4))
  }
- const clockOf=s=>{const f=Math.max(0,(s.elapsed-(s.planted||0))/GROW)*(DAYS-1)+HOUR0/24;return {day:1+Math.floor(f),hour:(f%1)*24}}
+ const clockOf=s=>{const f=Math.max(0,(s.elapsed-cfg.planted(s))/cfg.grow)*(DAYS-1)+HOUR0/24;return {day:1+Math.floor(f),hour:(f%1)*24}}
 
- function start(clock,s){
+ function start(clock,s,opts){
   if(phase==='in'||phase==='run')return
+  cfg=opts?{...DEF,...opts}:DEF
   if(phase==='off'){from.p.copy(camera.position);from.q.copy(camera.quaternion);speed=1;log.replaceChildren();audioOn()
   if(s){const h=clockOf(s).hour;lp=lampAt(h);sunLp=sunAt(h)}}
   else if(!bus)audioOn()
   wFrom=w;phase='in';t0=clock;ripeAt=null;gctx.clearRect(0,0,ghost.width,ghost.height)
-  const g=s?growth(s,s.elapsed):0
-  startG=g;seen=MILESTONES.findIndex(m=>m[0]>g);if(seen<0)seen=MILESTONES.length
+  const g=s?cfg.growth(s):0
+  startG=g;seen=cfg.milestones.findIndex(m=>m[0]>g);if(seen<0)seen=cfg.milestones.length
   if(s){const {day,hour}=clockOf(s);lastDay=day;write(day,hour,'','관찰 기록 시작. 곁에 있을게요.','sys')}
   document.body.classList.add('tl-on');root.classList.add('on')
  }
@@ -131,7 +136,7 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
 
  function update(dt,clock,s){
   if(phase==='off'){out.timeScale=1;out.cameraPose=null;out.lampLevel=out.roomLevel=out.outsideDim=1;out.night=out.weight=0;return out}
-  const g=growth(s,s.elapsed),rem=(1-g)*GROW,e=clock-t0
+  const g=cfg.growth(s),rem=(1-g)*cfg.grow,e=clock-t0
   // 카메라 무게: 들어갈 땐 천천히 앉고, 나올 땐 조금 더 빨리 일어남
   if(phase==='in'){w=mix(wFrom,1,smoother(e/ENTER));if(e>=ENTER)phase='run'}
   else if(phase==='out'){w=wFrom*(1-smoother(e/(LEAVE*Math.max(.4,wFrom))));if(w<=1e-3){w=0;phase='off'}}
@@ -149,7 +154,7 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
   const {day,hour}=clockOf(s)
   const k=1-Math.exp(-dt/.12)
   lp+=(lampAt(hour)-lp)*k;sunLp+=(sunAt(hour)-sunLp)*k
-  const dayF=(s.elapsed-(s.planted||0))/GROW*(DAYS-1)
+  const dayF=(s.elapsed-cfg.planted(s))/cfg.grow*(DAYS-1)
   storm=.5+.32*Math.sin(dayF*.55+1.3)+.18*Math.sin(dayF*1.7)
   const vis=phase==='off'?0:w
   out.night=(1-lp)*vis
@@ -170,8 +175,8 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
   }
   lastDay=day
   // 성장 단계 기록
-  while(seen<MILESTONES.length&&g>=MILESTONES[seen][0]){
-   const [,name,text]=MILESTONES[seen++]
+  while(seen<cfg.milestones.length&&g>=cfg.milestones[seen][0]){
+   const [,name,text]=cfg.milestones[seen++]
    write(day,hour,name,text,name?'':'dim')
    if(name&&bus)blip(name==='붉게 익음'?784:587,.018,1.6)
   }
@@ -187,10 +192,10 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
 
   // 카메라: 화분 앞 무릎 높이, 자라는 만큼 시선이 올라가고 아주 천천히 다가감
   if(w<=0){out.cameraPose=null;return out}
-  const P=getPlantPos(),push=smooth(Math.min(1,g*1.15))
-  tgt.p.set(P.x+.34+.04*push,P.y+.12+.2*push,P.z+.98+.72*push)
+  const P=plantPos(),push=smooth(Math.min(1,g*1.15))
+  if(cfg.pose)cfg.pose(P,push,tgt.p,tgt.look)
+  else{tgt.p.set(P.x+.34+.04*push,P.y+.12+.2*push,P.z+.98+.72*push);tgt.look.set(P.x-.03,P.y+.08+.36*push,P.z)}
   tgt.p.x+=Math.sin(clock*.21)*.006;tgt.p.y+=Math.sin(clock*.33)*.004
-  tgt.look.set(P.x-.03,P.y+.08+.36*push,P.z)
   m4.lookAt(tgt.p,tgt.look,camera.up);tgt.q.setFromRotationMatrix(m4)
   pose.position.lerpVectors(from.p,tgt.p,w)
   pose.quaternion.slerpQuaternions(from.q,tgt.q,w)

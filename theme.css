@@ -307,3 +307,42 @@ dialog::backdrop{background:radial-gradient(ellipse at center,#0806043a,#050403c
 }
 /* 큰 화면(1920 등)에서는 단말기를 통째로 키운다: 글자·장식 비율 유지 */
 @media(min-width:1760px) and (min-height:980px){#box{zoom:1.16}}
+
+/* 2장: 통신 콘솔 수신 기록(완료 모달과 같은 틀) · 양액 배합 단말 */
+#box[data-kind=signal]{width:min(560px,92vw)}
+#box[data-kind=signal] .tx{display:block;margin-bottom:16px;padding:10px 12px 8px;border:1px solid #eaa94c40;background:#0a0703;box-shadow:inset 0 0 18px #000}
+#box[data-kind=signal] .tx b{display:block;margin:0;font:700 12px/1.5 var(--mono);letter-spacing:2px;color:var(--amb-hi)}
+#box[data-kind=signal] .tx em{display:block;font:500 12px/1.6 var(--mono);font-style:normal;letter-spacing:.5px;color:var(--amb-dim)}
+#box[data-kind=signal] .wave{display:flex;align-items:center;gap:2px;height:34px;margin-top:6px;border-top:1px dashed #eaa94c26}
+#box[data-kind=signal] .wave i,#box[data-kind=complete] .rx .wave i{flex:1;height:calc(var(--h)*100%);background:#ff6a3c;box-shadow:0 0 4px #ff6a3c88;opacity:.9;animation:wave .9s ease-in-out var(--d) infinite alternate}
+#box[data-kind=signal] .txe{display:block;margin-top:14px;font:600 12px/1.5 var(--mono);letter-spacing:1px;color:#ff8a5c;text-shadow:0 0 6px #ff6a3c55}
+#box[data-kind=signal] #copy{font-family:var(--mono),'Apple SD Gothic Neo';font-size:14px;line-height:1.9}
+#box[data-kind=signal] .led{background:#ff5030;box-shadow:0 0 8px #ff5030;animation:led .5s steps(1) infinite}
+#box[data-kind=nutrient]{width:min(640px,94vw)}
+#stats #water{margin-left:2px}
+@media (prefers-reduced-motion:reduce){#box[data-kind=signal] .wave i{animation:none}}
+/* 2장 기록 보관함: 기록이 쌓이면 종이 안에서 스크롤 */
+#box[data-kind=journal] #copy{max-height:min(58vh,560px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8b6a3a #d8c9a8}
+
+/* ── 데모 표시 ── */
+#demoTag{font:700 13px/1 var(--mono);letter-spacing:4px;color:#0a0907;background:var(--amb);padding:5px 7px 4px 11px;margin-left:18px;vertical-align:.9em;font-style:normal;border-radius:2px;box-shadow:0 0 14px #eaa94c55}
+#demoInfo{margin-top:22px;font:600 12px/1.6 var(--mono);letter-spacing:1.5px;color:var(--amb-dim)}
+#mobileNote{margin-top:26px;font:700 20px/1.6 var(--mono);color:var(--amb-hi)}
+#mobileNote small{font-size:12px;color:var(--amb-dim)}
+#title.mobile #play,#title.mobile #help,#title.mobile #demoInfo{display:none}
+#title.mobile main{left:7%;right:7%}
+
+/* ── 데모 끝 화면: 벙커 단말기 ── */
+#demoEnd{position:fixed;inset:0;z-index:30;background:radial-gradient(ellipse at 50% 40%,#17120b,#060504 75%);color:var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--mono)}
+#demoEnd[hidden]{display:none}
+#demoEnd .de-in{width:min(760px,88%);padding:44px 48px;background:var(--brk),#0e0c09f0;box-shadow:0 0 0 1px var(--hair),0 30px 80px #000c;animation:deOn .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes deOn{0%{clip-path:inset(49.5% 0 49.5% 0);filter:brightness(3)}40%{clip-path:inset(0 0 0 0);filter:brightness(1.6)}100%{filter:none}}
+#demoEnd .de-head{color:var(--amb-dim);font-size:11px;letter-spacing:3px}
+#deLog{margin:18px 0 8px;min-height:7.2em;font:13px/1.8 var(--mono);color:var(--amb);text-shadow:0 0 8px #eaa94c55;white-space:pre-wrap}
+#demoEnd h2{font-family:var(--cond);font-size:clamp(28px,3.4vw,42px);letter-spacing:.01em;color:var(--amb-hi);margin:10px 0 22px;word-break:keep-all;line-height:1.2}
+#demoEnd dl{display:grid;grid-template-columns:auto 1fr;gap:6px 26px;margin:0 0 22px;font-size:14px}
+#demoEnd dt{color:var(--mute);letter-spacing:1px}#demoEnd dd{margin:0;color:var(--ink);font-weight:700}
+#demoEnd .de-next{font-size:14px;line-height:1.8;color:var(--ink);border-left:2px solid var(--amb);padding:4px 0 4px 16px;margin:0 0 28px}
+#demoEnd .de-next b{display:block;color:var(--amb);letter-spacing:2px;font-size:12px;margin:0}
+#demoEnd .de-btns{display:flex;gap:10px;flex-wrap:wrap}
+#demoEnd .de-btns button{margin:0}

@@ -658,7 +658,7 @@ export function createChapter2Scene(scene){
  }
  return {
   root,update,interactables,points:points2,poke,
-  valve:{object3D:valveG,setOpen(v){overrides.valve=v==null?null:clamp01(v)},setTurn(t){overrides.valve=t==null?null:clamp01(t/6)}},
+  valve:{object3D:valveG,handle,setOpen(v){overrides.valve=v==null?null:clamp01(v)},setTurn(t){overrides.valve=t==null?null:clamp01(t/6)}},
   gauge:{setPressure(p){overrides.pressure=p}},
   tank:{object3D:tankG,setLevel(v){overrides.tank=v==null?null:clamp01(v)}},
   mixer:{object3D:mixerG},
