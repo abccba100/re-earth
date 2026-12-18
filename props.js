@@ -272,6 +272,32 @@ export function props(scene) {
     barrel(gold,.477+side*.236,.032,.031)
   }
   flush(fuse)
+  // 간이침대: 작업실 남동쪽, 관측창 아래와 배전반 사이 빈 바닥. 7번 캡슐을 끄면 여기서 잔다
+  // 세계 좌표 x 2.6~4.5, z −5.0~−4.25 (막힌 자리는 cotRect)
+  site(3.55,-4.62,0)
+  const frame=0x5b605c,cloth=0x4f5541
+  for(const s of [-1,1]){
+    box(frame,0,.42,s*.34,1.9,.035,.035,.008)
+    box(frame,s*.93,.42,0,.035,.035,.72,.008)
+  }
+  // 접이식 X자 다리 셋 + 바닥 받침
+  for(const x of [-.82,0,.82]){
+    for(const s of [-1,1])add(new THREE.CylinderGeometry(.012,.012,.6,8),frame,x,.21,0,s*.74,0)
+    box(frame,x,.015,0,.03,.03,.5,.008)
+  }
+  // 처진 천(가운데가 몸 모양으로 내려앉음)
+  {
+    const g=new THREE.PlaneGeometry(1.84,.66,18,6),p=g.attributes.position
+    for(let i=0;i<p.count;i++){const u=p.getX(i)/.92,v=p.getY(i)/.33;const a=Math.max(0,1-u*u),b=Math.max(0,1-v*v);p.setZ(i,-.045*a**.6*b-.012*Math.sin(u*9)*b)}
+    g.computeVertexNormals()
+    add(g,cloth,0,.435,0,-Math.PI/2,0)
+  }
+  // 발치에 갠 담요, 머리맡 납작한 베개
+  box(0x6d6a60,.62,.45,0,.46,.08,.6,.025)
+  box(0x5f5c52,.62,.495,.05,.44,.02,.5,.01)
+  box(0xa39b84,-.72,.44,0,.3,.06,.5,.03)
+  flush(part('cot'))
+  const cotRect={name:'간이침대',x0:2.58,x1:4.52,z0:-5.0,z1:-4.24}
   return Object.assign((state,t)=>{
     kit.visible=!state.seeds
     fuse.visible=!state.fuse
@@ -279,5 +305,5 @@ export function props(scene) {
     soil.material.color.setHex(state.water?0x362417:0x89512d)
     lamp.color.setHex(state.power?0xe6cf98:0x635f58)
     live.color.setHex(state.power?0x60ffc9:0xff5835).multiplyScalar(state.power?1:.73+.27*Math.sin(t*4))
-  },{parts})
+  },{parts,cotRect})
 }

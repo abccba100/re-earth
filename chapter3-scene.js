@@ -8,7 +8,7 @@ import {weather} from './weather.js'
 // 작업실 서쪽 벽 정비 해치만 세계 좌표로 작업실 안에 붙는다(모든 장에서 보이고, 조준은 chapter:3일 때만).
 //
 // createChapter3Scene(scene) -> {
-//  root, O, points3, interactables, walkable(state), arrival, update(dt,time,state,opts), poke(key,time,amount),
+//  root, O, points3, interactables, walkable(state), blockers, arrival, update(dt,time,state,opts), poke(key,time,amount),
 //  setDoor(open01|null), flashlight, capsules, ambience
 // }
 // state.c3 = {hatch,lights,caplog,tried,evo,power,lifeopen,filter,gen,plant3,order,sprout,done,
@@ -62,6 +62,16 @@ const WALK_LIFE=[
  {name:'유지실',x0:-6.4,x1:-1.5,z0:-20.6,z1:-14.6}
 ]
 
+// 생명 유지실 안 막힌 자리(지역 좌표): nav가 walkable에서 뺀다. 발 둘레 여유 0.05
+const BLOCK=[
+ {name:'산소 발생기',x0:-6.2,x1:-4.62,z0:-20.2,z1:-18.6},
+ {name:'육묘 상자',x0:-4.7,x1:-3.7,z0:-19.93,z1:-19.27},
+ {name:'책상',x0:-2.83,x1:-1.57,z0:-20.98,z1:-20.26},
+ {name:'의자',x0:-2.7,x1:-1.95,z0:-20.2,z1:-19.6},
+ {name:'소화기',x0:-1.75,x1:-1.45,z0:-15.7,z1:-15.4}
+]
+// 정비고 창고 문 자리(통로 서쪽 벽, 기밀문 옆): 문짝은 zone-storage.js가 짓고, 여기선 바닥 배관만 비켜 준다
+const STORE_Z=-21.6
 const damp=(a,b,k,dt)=>T.MathUtils.damp(a,b,k,dt)
 const clamp01=x=>x<0?0:x>1?1:x
 const smooth=x=>{x=clamp01(x);return x*x*(3-2*x)}
@@ -248,7 +258,11 @@ export function createChapter3Scene(scene){
   for(const s of [-1,1])box(steel,s*.62,.016,-11.7,.05,.03,24)
   for(let z=.4;z>-23.8;z-=1.2)box(iron,0,.018,z,1.24,.022,.05)
   // 배수로 + 바닥 배관
-  for(const s of [-1,1]){box(voidM,s*.82,.004,-11.7,.18,.004,24);pipe(rust,[s*1.06,.32,.55],[s*1.06,.32,-23.8],.035,8)}
+  for(const s of [-1,1]){box(voidM,s*.82,.004,-11.7,.18,.004,24);if(s>0)pipe(rust,[s*1.06,.32,.55],[s*1.06,.32,-23.8],.035,8)}
+  // 서쪽 배관은 창고 문 앞에서 바닥 아래로 꺾여 지나간다
+  {const a=STORE_Z+.72,b=STORE_Z-.72
+   pipe(rust,[-1.06,.32,.55],[-1.06,.32,a],.035,8);hose(rust,.035,[-1.06,.32,a],[-1.06,.2,a-.05],[-1.06,.02,a-.12]);cyl(ironD,-1.06,.01,a-.12,.06,.02)
+   hose(rust,.035,[-1.06,.02,b+.12],[-1.06,.2,b+.05],[-1.06,.32,b]);pipe(rust,[-1.06,.32,b],[-1.06,.32,-23.8],.035,8);cyl(ironD,-1.06,.01,b+.12,.06,.02)}
   pipe(iron,[1.0,.48,.55],[1.0,.48,-12.4],.022,8)
   flush(floorG)
  }
@@ -783,26 +797,67 @@ export function createChapter3Scene(scene){
   box(steel,x-.06,2.0,z,.04,.04,1.2);for(const s of [-1,1])box(ironD,x-.02,2.0,z+s*.58,.06,.1,.06)
   // 걸이 둘
   for(const dz of [.3,-.3]){box(steel,x-.12,1.96,z+dz,.14,.02,.02);box(steel,x-.18,1.93,z+dz,.02,.07,.02)}
-  // 걸린 방호복(z +0.3 쪽): 옷걸이에 걸려 축 처진 몸통·팔·다리, 뒤로 넘어간 두건. 주름은 정점을 흔들어 만든다
+  // 걸린 방호복(z +0.3 쪽): 사람 모양 인형이 아니라 옷걸이에 걸린 빈 옷 한 벌.
+  // 몸통·어깨·팔·다리를 부드럽게 이은 윤곽(거리장) 안쪽만 얇게 부풀린 천 한 장. 윤곽 밖은 그림의 투명으로 잘라 낸다.
+  // 어깨에서 옷걸이 쪽으로 모이는 대각 주름, 허리·발목에 뭉친 주름, 축 늘어진 소매. 두건은 등 뒤로 접혀 목깃만 보인다
   const sx=x-.2,sz=z+.3
-  const limp=(m,px,py,pz,r,len,{sxv=.5,szv=1,rx=0,rz=0,fold=.1,ph=0}={})=>{
-   const g=new T.CapsuleGeometry(r,len,6,14,6),p=g.attributes.position
-   for(let i=0;i<p.count;i++){const X=p.getX(i),Y=p.getY(i),Z=p.getZ(i),k=1+fold*(Math.sin(Y*31+ph)*.6+Math.sin(Y*13+Z*20+ph*2)*.4)
-    p.setXYZ(i,X*k*sxv,Y,Z*k*szv)}
-   g.computeVertexNormals();add(g,m,px,py,pz,rx,0,rz)}
-  box(steel,sx+.02,1.9,sz,.03,.025,.4) // 옷걸이
-  limp(suitM,sx,1.52,sz,.165,.4,{sxv:.4,szv:1.05,fold:.09,ph:1})            // 몸통
-  limp(suitM,sx+.01,1.18,sz,.15,.1,{sxv:.42,szv:1.1,fold:.14,ph:2})         // 엉덩이 쪽 처진 천
-  limp(suitM,sx+.06,1.86,sz,.11,.05,{sxv:.55,fold:.1,ph:3,rz:.9})          // 뒤로 넘어간 두건
-  add(new T.SphereGeometry(.07,14,10,0,Math.PI*2,0,Math.PI*.55).scale(.35,1,1.2),paint(0x0d1012,{rough:.12,metal:.6,amount:.5}),sx+.12,1.78,sz,0,0,2.2) // 얼굴창(뒤집혀 아래를 봄)
-  for(const s of [-1,1]){
-   limp(suitM,sx-.02,1.38,sz+s*.215,.05,.46,{sxv:.7,fold:.16,ph:s*2,rx:s*.05}) // 팔
-   box(rubber,sx-.03,1.08,sz+s*.225,.06,.1,.06)                               // 장갑 끝
-   limp(suitM,sx+.01,.78,sz+s*.085,.075,.5,{sxv:.6,fold:.12,ph:s+4})         // 다리
+  const seg=(u,v,a,b,c,d)=>{const pu=u-a,pv=v-b,eu=c-a,ev=d-b,h=Math.max(0,Math.min(1,(pu*eu+pv*ev)/(eu*eu+ev*ev)));return Math.hypot(pu-eu*h,pv-ev*h)}
+  const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k/4}
+  const sdf=(u,v)=>{ // u: 옆(z), v: 높이(m). 음수 = 천 안쪽
+   let d=seg(u,v,0,1.72,0,1.1)-.16                                  // 몸통(아래로 갈수록 처짐)
+   d=smin(d,seg(u,v,-.15,1.81,.15,1.81)-.045,.07)                   // 옷걸이에 걸린 어깨
+   d=smin(d,seg(u,v,0,1.84,0,1.88)-.06,.04)                         // 목깃
+   for(const s of [-1,1]){
+    d=smin(d,seg(u,v,s*.19,1.76,s*.225,1.13)-.05+.012*(v-1.13),.03) // 소매(위가 조금 넓음)
+    d=smin(d,seg(u,v,s*.088,1.0,s*.1,.46)-.064,.05)                  // 바짓가랑이
+   }
+   return d}
+  const folds=(u,v)=>{
+   let f=.004*Math.sin(v*23+u*17)
+   if(v>1.3)f+=.009*Math.sin(28*(Math.abs(u)*1.5+(1.9-v)))*Math.min(1,(v-1.3)*4) // 어깨 대각 주름
+   f+=.013*Math.sin(v*72)*Math.exp(-(((v-1.18)/.07)**2))                       // 허리에 뭉친 천
+   f+=.011*Math.sin(v*64+u*9)*Math.exp(-(((v-.55)/.09)**2))                     // 발목
+   f+=.008*Math.sin(v*58)*Math.exp(-(((v-1.2)/.08)**2))*(Math.abs(u)>.17?1:0)   // 소맷부리
+   return f}
+  const U0=-.33,U1=.33,V0=.38,V1=1.94
+  // 천 그림: 빛바랜 겨자색 고무천 + 주름 음영 + 지퍼·반사띠·가슴 표지. 알파 = 윤곽
+  const cloth=canvas(224,528,(c,w,h)=>{
+   const img=c.createImageData(w,h),D=img.data
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const u=U0+(i+.5)/w*(U1-U0),v=V1-(j+.5)/h*(V1-V0),d=sdf(u,v),k=(j*w+i)*4
+    const edge=Math.min(1,-d/.05),sh=(.55+.45*Math.sqrt(Math.max(0,edge)))*(1+folds(u,v)*16)*(1-.25*Math.max(0,(1.0-v))) // 가장자리·아래쪽 어둡게
+    const band=(Math.abs(v-1.27)<.022&&Math.abs(u)>.15)||(Math.abs(v-.66)<.022&&v<.95) // 반사띠(바랜 회색)
+    const [r,g,b]=band?[118,118,108]:[107,86,40]
+    D[k]=r*sh;D[k+1]=g*sh;D[k+2]=b*sh;D[k+3]=d<0?255:0
+   }
+   c.putImageData(img,0,0)
+   c.globalCompositeOperation='source-atop'
+   const px=(u,v)=>[(u-U0)/(U1-U0)*w,(V1-v)/(V1-V0)*h]
+   // 지퍼(목깃 ~ 사타구니)
+   let [a,b]=px(-.01,1.83),[,e]=px(0,1.02);c.fillStyle='#1d1a14';c.fillRect(a,b,3,e-b);c.fillStyle='rgba(190,180,150,.6)';for(let y=b;y<e;y+=4)c.fillRect(a+(y%8?0:2),y,1.5,2)
+   // 가슴 표지(바랜 붉은 천) + 이름 띠
+   ;[a,b]=px(-.13,1.66);c.fillStyle='#6e2a1c';c.fillRect(a,b,26,18);[a,b]=px(.04,1.66);c.fillStyle='rgba(200,190,160,.7)';c.fillRect(a,b,30,8)
+   // 솔기
+   c.strokeStyle='rgba(30,24,12,.45)';c.lineWidth=1.2;for(const s of [-1,1]){const [x0,y0]=px(s*.155,1.8),[x1,y1]=px(s*.17,1.2);c.beginPath();c.moveTo(x0,y0);c.quadraticCurveTo(x0+s*4,(y0+y1)/2,x1,y1);c.stroke()}
+   // 얼룩·먼지·긁힘
+   stains(c,w,h,26,'rgba(40,30,14,.35)',.25);stains(c,w,h,10,'rgba(170,150,110,.18)',.2);specks(c,w,h,1600)
+   c.globalCompositeOperation='source-over'
+  })
+  const clothM=weather(new T.MeshStandardMaterial({map:cloth,alphaTest:.5,side:T.DoubleSide,roughness:.92,metalness:0}),{amount:.8,fade:.15})
+  {
+   const sheet=(front)=>{
+    const g=new T.PlaneGeometry(U1-U0,V1-V0,44,104),p=g.attributes.position
+    for(let i=0;i<p.count;i++){const u=p.getX(i),v=p.getY(i)+(V0+V1)/2,d=sdf(u,v),inside=Math.min(1,Math.max(0,-d/.07))
+     const puff=.055*inside**.6
+     p.setXYZ(i,u,v,front?puff+folds(u,v)*inside:-puff*.35)}
+    g.computeVertexNormals();return g}
+   add(sheet(true),clothM,sx,0,sz,0,-Math.PI/2,0);add(sheet(false),clothM,sx,0,sz,0,-Math.PI/2,0)
   }
-  box(rubber,sx-.02,1.27,sz,.1,.05,.34) // 허리띠
-  hose(rubber,.018,[sx-.06,1.62,sz+.08],[sx-.11,1.45,sz+.14],[sx-.07,1.3,sz+.1]) // 호흡관
-  box(paint(0x7a2a1c,{rough:.8,metal:0}),sx-.085,1.58,sz-.07,.005,.06,.09) // 가슴 표지
+  // 옷걸이(철사 삼각형) + 처진 장갑 + 허리에서 늘어진 호흡관
+  box(steel,sx+.02,1.9,sz,.03,.025,.4)
+  hose(steel,.005,[sx+.01,1.93,sz],[sx-.01,1.84,sz-.17],[sx-.01,1.84,sz+.17],[sx+.01,1.93,sz])
+  for(const s of [-1,1]){rbox(rubber,sx-.025,1.06,sz+s*.228,.05,.15,.075,.02,0,0,s*.06);box(rubber,sx-.02,1.15,sz+s*.226,.06,.03,.09)}
+  hose(rubber,.016,[sx-.04,1.3,sz+.1],[sx-.08,1.05,sz+.15],[sx-.06,.82,sz+.12],[sx-.03,.7,sz+.08])
   // 아래 장화 선반
   box(iron,x-.2,.25,z,.36,.03,1.0);for(const s of [-1,1])box(iron,x-.2,.12,z+s*.48,.36,.25,.03)
   for(const dz of [.15,.4])rbox(rubber,x-.2,.36,z+dz,.24,.2,.12,.03)
@@ -928,8 +983,11 @@ export function createChapter3Scene(scene){
  }
  const arrival={
   corridor:{pos:W(0,1.6,-.35),yaw:0},          // 통로 입구, 안쪽(−z)을 본다
-  workroom:{pos:new T.Vector3(-3.7,1.6,HATCH_Z),yaw:-Math.PI/2} // 작업실 해치 앞, 방 안(+x)을 본다
+  workroom:{pos:new T.Vector3(-3.7,1.6,HATCH_Z),yaw:-Math.PI/2}, // 작업실 해치 앞, 방 안(+x)을 본다
+  storage:{pos:W(-.6,1.6,STORE_Z),yaw:-Math.PI/2}  // 정비고 창고에서 나옴: 창고 문 앞에서 통로 쪽(+x)을 본다
  }
+ // 막힌 자리(세계 좌표). 생명 유지실 안이라 lifeopen 전에는 어차피 걷는 범위 밖
+ const blockers=BLOCK.map(r=>({name:r.name,x0:r.x0+O.x,x1:r.x1+O.x,z0:r.z0+O.z,z1:r.z1+O.z}))
  // 구역 안 공용 조명 어둡게: 작업실 반구광·해·안개는 world.js가 매 프레임 되돌리므로,
  // 장면 그리기 직전(scene.onBeforeRender, 광원 정리 전)에 구역 안일 때만 배율을 곱한다. 같은 프레임의 여러 번 그리기에도 한 번만.
  const ambience={hemi:.1,sun:0,fog:{color:0x050506,near:3,far:22},enabled:true}
@@ -1068,7 +1126,7 @@ export function createChapter3Scene(scene){
  function setDoor(v){doorForce=v==null?null:clamp01(v)}
 
  return {
-  root,O,points3,interactables,walkable,arrival,update,poke,setDoor,
+  root,O,points3,interactables,walkable,blockers,arrival,update,poke,setDoor,
   flashlight,lights:{emerA,emerB,evoLight,lifeLight,flashlight},capsules:CAPSULES,ambience,
   hatch:{object3D:hatchG,root:hatchRoot,open(v=1){hatchOpen=v}}
  }
