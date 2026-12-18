@@ -201,6 +201,61 @@ assert.equal(await p.evaluate(()=>{const e=new KeyboardEvent('keydown',{code:'Ta
 await p.setViewportSize({width:1920,height:1080});await p.waitForTimeout(200);await p.evaluate(()=>redraw())
 await shot('13_hud_1920',()=>{hud.update(S({day:5,minute:1100,res:{water:9,food:3,parts:5},tank:16,o2:78,storm:{state:'warn'}}),{power:{load:113,budget:120},goalName:'정비고 창고',goalDist:21.3,pin:{left:70,top:46},picked:true})})
 
+// 9) 맥락별 표시 · 글자 위 주사선 없음 · 서체 · 움직임 줄이기 (이 항목들은 이름 거르기 없이만 돈다)
+if(!only){
+ await p.setViewportSize({width:1280,height:720});await p.waitForTimeout(150)
+ // 평소엔 막대(미터)가 숨고, 모자라면 나타난다
+ await p.evaluate(()=>{hud.update(S({res:{water:7,food:2,parts:3},o2:76}),{power:{load:50,budget:100}})})
+ await p.waitForTimeout(3000)  // 방금 바뀜 표시가 사라질 때까지
+ const m=()=>p.evaluate(()=>Object.fromEntries([...document.querySelectorAll('.hs-cell')].map(c=>[c.className.split(' ')[1].slice(3),+getComputedStyle(c.querySelector('.hs-m')).opacity])))
+ const rest=await m()
+ assert.ok(Object.values(rest).every(v=>v<.05),'평소엔 막대 숨김 '+JSON.stringify(rest))
+ await p.evaluate(()=>{hud.update(S({res:{water:1,food:2,parts:3},o2:76}),{power:{load:50,budget:100}})});await p.waitForTimeout(500)
+ const low=await m()
+ assert.ok(low.water>.9&&low.food<.05,'모자란 칸만 막대 표시 '+JSON.stringify(low))
+ // 같은 값이 바뀌면 잠깐 나타났다가 사라진다
+ await p.evaluate(()=>{hud.update(S({res:{water:1,food:2,parts:4},o2:76}),{power:{load:50,budget:100}})});await p.waitForTimeout(500)
+ assert.ok((await m()).parts>.9,'바뀐 칸 막대 표시')
+ await p.waitForTimeout(3200)
+ assert.ok((await m()).parts<.05,'몇 초 뒤 다시 숨김')
+ // 글자 위로 주사선이 지나지 않는다: 단말기·덮는 화면의 겹침 그림에 반복 줄무늬가 없다
+ const scan=await p.evaluate(()=>{hud.tasks.open(TASKS);const a=getComputedStyle(document.querySelector('.hs-tk'),'::after').backgroundImage;hud.tasks.close()
+  hud.dayCard(6,undefined,()=>{});const b=getComputedStyle(document.querySelector('.hs-cover'),'::before').backgroundImage;return {a,b,g:+getComputedStyle(document.body,'::after').opacity}})
+ assert.ok(!/repeating/.test(scan.a)&&!/repeating/.test(scan.b),'글자 위 주사선 없음 '+JSON.stringify(scan))
+ assert.ok(scan.g<=.05,'전역 주사선 3~5% 이하 '+scan.g)
+ await p.keyboard.press('Space');await p.waitForTimeout(500)
+ // 한글·숫자 모두 하나의 가족으로 그려진다
+ const fam=await p.evaluate(async()=>{await document.fonts.ready;return {sans:document.fonts.check('700 16px "RE Sans"','가나다 123'),num:document.fonts.check('700 30px "RE Num"','0123'),
+  tnum:getComputedStyle(document.querySelector('.hs-v')).fontVariantNumeric}})
+ assert.ok(fam.sans&&fam.num,'웹폰트 적재 '+JSON.stringify(fam));assert.match(fam.tnum,/tabular/)
+ // 위치 표시가 있으면 목표 줄에는 거리를 두지 않는다(같은 거리를 두 번 쓰지 않음)
+ await p.evaluate(()=>hud.update(S(),{power:{load:50,budget:100},goalName:'동면 캡슐 07',goalDist:5.5,pin:{left:50,top:50},picked:true}))
+ assert.equal(await p.evaluate(()=>!!document.querySelector('.hs-goal em')),false,'핀이 보이면 목표 줄에 거리 없음')
+ await p.evaluate(()=>{hud.markerMode='off';hud.update(S(),{power:{load:50,budget:100},goalName:'동면 캡슐 07',goalDist:5.5,pin:{left:50,top:50},picked:true})})
+ assert.equal(await p.evaluate(()=>document.querySelector('.hs-goal em')?.textContent),'5.5 m','핀이 없으면 목표 줄에 거리')
+ await p.evaluate(()=>{hud.markerMode='picked'})
+ // 조작 안내 줄: 처음 12초·첫 입력 8초가 지나면 숨는다(여기까지 키 입력과 시간이 충분히 지났다)
+ await p.waitForTimeout(700)
+ assert.equal(await p.evaluate(()=>document.getElementById('keys').classList.contains('hs-idle')),true,'익숙해진 뒤 조작 안내 숨김')
+ assert.ok(+await p.evaluate(()=>getComputedStyle(document.getElementById('keys')).opacity)<.1)
+ // 움직임 줄이기: 정산이 바로 완성된 모습으로 나온다
+ await p.emulateMedia({reducedMotion:'reduce'})
+ await p.evaluate(()=>{const x=realSleep();hud.settlement({...x.r,tank:x.tank},()=>{})})
+ await p.waitForFunction(()=>document.querySelector('.hs-settle.typed'),null,{timeout:1000})
+ const anim=await p.evaluate(()=>getComputedStyle(document.querySelector('.hs-st-row')).animationName)
+ assert.equal(anim,'none','움직임 줄이기: 정산 연출 없음')
+ await p.mouse.click(640,360);await p.waitForTimeout(100);await p.mouse.click(640,360);await p.waitForTimeout(500)
+ await p.emulateMedia({reducedMotion:'no-preference'})
+ // 큰 화면 2560×1440: 위험 상태와 정산
+ await p.setViewportSize({width:2560,height:1440});await p.waitForTimeout(200);await p.evaluate(()=>redraw())
+ await shot('14_hud_2560_low',()=>{hud.vignette(.4);hud.update(S({day:5,minute:1262,res:{water:0,food:0,parts:3},o2:66,hunger:true,storm:{state:'active',left:61}}),{power:{load:96,budget:100},goalName:'생명 유지실 문',goalDist:8.4,pin:{left:62,top:48},picked:true})},900)
+ await p.evaluate(()=>{hud.vignette(0);const x=realSleep();hud.settlement({...x.r,tank:x.tank,cond:4,o2delta:x.o2delta},()=>{})})
+ await p.waitForFunction(()=>document.querySelector('.hs-settle.typed'),null,{timeout:6000});await p.waitForTimeout(200)
+ await p.screenshot({path:`${OUT}/15_settle_2560.jpg`,quality:90}),console.log('찍음 15_settle_2560')
+ await p.mouse.click(1280,720)
+ await p.waitForTimeout(500)
+}
+
 assert.equal(errors.length,0,'페이지 오류 없음')
 console.log('검사 모두 통과')
 await b.close()
