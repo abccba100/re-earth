@@ -1,0 +1,176 @@
+/* S 데모 화면: 하루 HUD · 할 수 있는 일 · 날짜 카드 · 하루 정산 · 산소 비네트. theme.css 변수(--amb 등)를 그대로 쓴다 */
+/* style.css·theme.css의 전역 b·i·em·small·span·header·footer·p 모양을 이 안에서만 지운다 */
+:is(.hs-clock,.hs-res,.hs-tasks,.hs-cover) :where(b,i,em,u,small,span,strong,header,footer,p,h2,kbd,ol,li){all:unset}
+:is(.hs-clock,.hs-res,.hs-tasks,.hs-cover)[hidden],:is(.hs-clock,.hs-res,.hs-tasks,.hs-cover) [hidden]{display:none!important}
+
+/* 켜져 있으면 옛 상태 칸·목표 상자를 감춘다 */
+body.hs-on #stats,body.hs-on #mission{display:none}
+
+/* ── 공통 틀: 꺾쇠 + 가는 테 (theme.css #stats와 같은 재료) ── */
+.hs-clock,.hs-res{background:var(--brk),linear-gradient(#eaa94c08,#eaa94c03),var(--bg);border:1px solid var(--hair);backdrop-filter:blur(3px) saturate(.6);font-family:var(--mono);color:var(--ink)}
+
+/* ── 왼쪽 위: 날짜·시각 ── */
+#hud .hs-clock{left:3%;top:4%;width:262px;padding:10px 14px 11px;box-sizing:border-box}
+.hs-row1{display:flex;align-items:baseline;gap:12px}
+.hs-day{font:700 15px/1 var(--mono);letter-spacing:2px;color:var(--amb)}
+.hs-time{font:700 26px/1 var(--cond);letter-spacing:.04em;color:var(--amb-hi);text-shadow:0 0 12px #eaa94c55;font-variant-numeric:tabular-nums}
+.hs-phase{margin-left:auto;font:600 10.5px/1 'Apple SD Gothic Neo',var(--mono);letter-spacing:.5px;color:var(--amb);padding:3px 6px;border:1px solid #eaa94c55}
+.hs-phase:empty{display:none}
+.hs-phase.late{color:var(--warn);border-color:#e8694a88;animation:hs-blink 1.2s steps(1) infinite}
+.hs-date{display:block;margin-top:5px;font:600 11px/1.4 var(--mono);letter-spacing:1.5px;color:var(--amb-dim)}
+/* 하루 막대: 06:00 → 22:00, 18:00 눈금(잠들기 가능) */
+.hs-bar{position:relative;height:4px;margin:8px 0 2px;background:repeating-linear-gradient(90deg,#eaa94c30 0 6px,transparent 6px 8px)}
+.hs-bar .hs-fill{display:block;position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(90deg,var(--amb) 0 6px,transparent 6px 8px);box-shadow:0 0 6px #eaa94c55}
+.hs-bar .hs-sleep{display:block;position:absolute;left:75%;top:-3px;width:1px;height:10px;background:var(--amb-hi);opacity:.7}
+.hs-clock.late .hs-fill{background:repeating-linear-gradient(90deg,var(--warn) 0 6px,transparent 6px 8px);box-shadow:0 0 6px #e8694a66}
+/* 목표 한 줄 */
+.hs-goal{display:flex;align-items:baseline;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed #eaa94c2a;font:600 13.5px/1.35 'Apple SD Gothic Neo',var(--mono);color:var(--ink);word-break:keep-all}
+.hs-goal small{flex:none;font:600 10px/1 var(--mono);letter-spacing:2px;color:var(--amb-dim)}
+.hs-goal span{flex:1;color:var(--ink)}
+.hs-goal em{flex:none;font:600 12px var(--mono);color:var(--amb-hi);font-variant-numeric:tabular-nums}
+.hs-goal.hint{color:var(--mute);font-size:12px}
+.hs-goal.hint span{color:var(--mute)}
+.hs-goal kbd,.hs-tk kbd{display:inline-block;padding:1px 6px;font:600 10.5px/1.4 var(--mono);letter-spacing:.5px;color:var(--amb);border:1px solid #eaa94c55;background:#0a0806}
+/* 상태 표시: 허기·폭풍·산소 부족 */
+.hs-chips{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.hs-chips:empty{display:none}
+.hs-chips b{display:flex;align-items:center;gap:8px;padding:4px 8px;font:600 12px/1.3 'Apple SD Gothic Neo',var(--mono);color:var(--amb-hi);background:#eaa94c14;border-left:2px solid var(--amb)}
+.hs-chips b i{display:block;width:6px;height:6px;background:var(--amb);box-shadow:0 0 6px var(--amb);animation:hs-blink 1.2s steps(1) infinite}
+.hs-chips b.warn{color:#ffb39b;background:#e8694a18;border-left-color:var(--warn)}
+.hs-chips b.warn i{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.hs-chips b.hunger{color:var(--ink)}
+
+/* ── 오른쪽 위: 자원 다섯 칸 ── */
+#hud .hs-res{right:calc(3% + 64px);top:4%;display:flex;padding:0}
+.hs-cell{position:relative;min-width:62px;padding:8px 12px 9px;display:flex;flex-direction:column;gap:3px}
+.hs-cell+.hs-cell{border-left:1px solid #eaa94c1f}
+.hs-cell small{font:600 10px/1.2 var(--mono);letter-spacing:2px;color:var(--amb-dim)}
+.hs-cell b{display:flex;align-items:baseline;white-space:nowrap}
+.hs-cell .hs-v{font:700 19px/1 var(--mono);color:var(--amb-hi);font-variant-numeric:tabular-nums;text-shadow:0 0 8px #eaa94c40}
+.hs-cell .hs-u{margin-left:2px;font:600 11px/1 'Apple SD Gothic Neo',var(--mono);color:var(--mute)}
+.hs-o2 .hs-u{margin-left:0;font:700 13px/1 var(--mono);color:var(--amb-hi)}
+.hs-cell .hs-m{display:block;position:relative;height:2px;margin-top:3px;background:#eaa94c22}
+.hs-cell .hs-m>i{display:block;position:absolute;left:0;top:0;bottom:0;background:var(--amb);transition:width .4s}
+.hs-o2 .hs-m>i{background:var(--life);box-shadow:0 0 4px #93d87366}
+/* 부족: 호박색 깜빡임 / 위험: 붉은 깜빡임 */
+/* 꺼진 순간에도 옅은 바탕은 남겨 부족한 칸이 늘 구분되게 한다 */
+.hs-cell.low{background:#eaa94c12;animation:hs-low 1.1s steps(1) infinite}
+.hs-cell.low .hs-v{color:#fff0cf;text-shadow:0 0 10px var(--amb)}
+.hs-cell.low small{color:var(--amb)}
+.hs-cell.low small:after{content:" ▼";font-size:8px;letter-spacing:0}
+.hs-cell.low .hs-m>i{background:var(--amb)}
+.hs-cell.crit{background:#e8694a14;animation:hs-crit .8s steps(1) infinite}
+.hs-cell.crit .hs-v,.hs-cell.crit small,.hs-cell.crit .hs-u{color:#ff9b80;text-shadow:0 0 10px #e8694a88}
+.hs-cell.crit small:after{content:" ▼";font-size:8px;letter-spacing:0}
+.hs-cell.crit .hs-m>i{background:var(--warn)}
+@keyframes hs-low{0%{background:#eaa94c36;box-shadow:inset 0 0 0 1px #eaa94c99}50%{background:#eaa94c12;box-shadow:none}}
+@keyframes hs-crit{0%{background:#e8694a36;box-shadow:inset 0 0 0 1px #e8694aaa}50%{background:#e8694a14;box-shadow:none}}
+@keyframes hs-blink{50%{opacity:.25}}
+/* 바뀐 값: +2 / −1 */
+/* 칸 바로 아래에 잠깐 떴다가 위로 스며든다 */
+.hs-d{position:absolute;left:50%;top:calc(100% + 5px);padding:1px 6px;font:700 12px var(--mono);color:var(--amb-hi);background:#0e0c09d8;box-shadow:0 0 0 1px #eaa94c44;text-shadow:0 0 6px #eaa94c88;pointer-events:none;white-space:nowrap;animation:hs-d 1.5s ease-out forwards}
+.hs-d.neg{color:var(--ink);box-shadow:0 0 0 1px #a9987c44;text-shadow:none}
+@keyframes hs-d{0%{opacity:0;translate:-50% 6px}15%{opacity:1;translate:-50% 0}70%{opacity:1;translate:-50% 0}100%{opacity:0;translate:-50% -8px}}
+
+/* Tab 안내(조작 줄) */
+#keys .hs-key{color:inherit}
+
+/* ── 산소 비네트: 가장자리부터 어두워짐 ── */
+.hs-vig{position:fixed;inset:0;pointer-events:none;opacity:0;--v:0;transition:opacity .6s;
+ background:radial-gradient(ellipse at 50% 50%,transparent calc(58% - var(--v)*38%),#050302e6 calc(88% - var(--v)*30%),#000 100%)}
+.hs-vig.on{opacity:calc(.5 + var(--v)*.5)}
+.hs-vig.deep{animation:hs-breath 3.6s ease-in-out infinite}
+@keyframes hs-breath{50%{filter:brightness(.7)}}
+
+/* ── 「할 수 있는 일」: 기록 단말기 ── */
+.hs-tasks{position:fixed;inset:0;z-index:36;display:grid;place-items:center;font-family:var(--mono);color:var(--ink);
+ background:radial-gradient(ellipse at 50% 50%,#0806043a,#050403c8 80%);backdrop-filter:saturate(.45) brightness(.78);opacity:0;transition:opacity .14s}
+.hs-tasks.in{opacity:1}
+.hs-tasks.out{opacity:0}
+.hs-tk{position:relative;width:min(600px,92vw);padding:22px 26px 18px;box-sizing:border-box;border-radius:12px/16px;overflow:hidden;
+ color:#e9d9b6;text-shadow:0 0 7px #eaa94c38;
+ background:radial-gradient(ellipse 120% 90% at 50% 42%,#21170a,#120d06 58%,#070503);
+ box-shadow:0 0 0 3px #0c0b09,0 0 0 4px #4b4439,0 0 0 9px #1c1915,0 0 0 10px #000,0 30px 70px #000e,inset 0 0 50px #000d;
+ translate:0 6px;transition:translate .18s cubic-bezier(.2,.8,.2,1)}
+.hs-tasks.in .hs-tk{translate:0 0;animation:hs-crt .22s ease-out both}
+@keyframes hs-crt{0%{clip-path:inset(49% 0 49% 0);filter:brightness(2.4)}55%{clip-path:inset(0 0 0 0);filter:brightness(1.4)}100%{filter:none}}
+.hs-tk:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:repeating-linear-gradient(0deg,#00000045 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 62%,#0000008c)}
+.hs-tk header{display:flex;justify-content:space-between;align-items:baseline}
+.hs-tk-tag{font:600 11px var(--mono);letter-spacing:3px;color:var(--amb)}
+.hs-tk-tag:before{content:"▌";margin-right:8px;animation:hs-blink 1.1s steps(1) infinite}
+.hs-tk-clock{font:600 11px var(--mono);letter-spacing:2px;color:var(--amb-dim)}
+.hs-tk h2{display:block;margin:8px 0 12px;padding-bottom:10px;border-bottom:1px dashed #eaa94c40;font:700 30px/1.1 'Apple SD Gothic Neo',var(--cond);letter-spacing:-.01em;color:var(--amb-hi);text-shadow:0 0 14px #eaa94c55}
+.hs-tk-list{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none;min-height:60px}
+.hs-tk-item{position:relative;display:grid;grid-template-columns:30px 1fr auto;align-items:baseline;gap:10px;padding:9px 12px 9px 10px;cursor:pointer;border-left:2px solid transparent;transition:background .08s}
+.hs-tk-item>b{font:600 12px var(--mono);letter-spacing:1px;color:var(--amb-dim)}
+.hs-tk-t{font:600 15.5px/1.45 'Apple SD Gothic Neo',var(--mono);color:#efe2c4;word-break:keep-all}
+.hs-tk-t em{display:inline;margin-left:10px;font:500 13px/1.45 'Apple SD Gothic Neo',var(--mono);color:var(--amb-dim)}
+.hs-tk-t em:before{content:"─ ";color:#eaa94c66}
+.hs-tk-item>i{font:600 11px var(--mono);letter-spacing:1px;color:var(--amb);white-space:nowrap}
+.hs-tk-item.sel{background:linear-gradient(90deg,#eaa94c2e,#eaa94c0a 80%);border-left-color:var(--amb-hi)}
+.hs-tk-item.sel>b{color:var(--amb-hi)}
+.hs-tk-item.sel>b:before{content:"▶";position:absolute;left:-1px;margin-left:-12px;font-size:10px;color:var(--amb-hi)}
+.hs-tk-item.sel .hs-tk-t{color:#fff3d6}
+.hs-tk-item.sel .hs-tk-t em{color:var(--amb)}
+.hs-tk-item.warn .hs-tk-t{color:#ffc2ae}
+.hs-tk-item.warn>b{color:var(--warn)}
+.hs-tk-empty{display:block;padding:14px 10px;font:600 15px/1.6 'Apple SD Gothic Neo',var(--mono);color:var(--ink)}
+.hs-tk-empty small{display:block;margin-top:2px;font:500 12.5px 'Apple SD Gothic Neo',var(--mono);color:var(--mute)}
+.hs-tk footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid #eaa94c22;font:600 11.5px 'Apple SD Gothic Neo',var(--mono);color:var(--mute)}
+.hs-tk-mode{color:var(--amb-dim);letter-spacing:.5px}
+
+/* ── 덮는 화면 공통(날짜 카드·정산) ── */
+.hs-cover{position:fixed;inset:0;display:grid;place-items:center;cursor:pointer;font-family:var(--mono);color:var(--ink);user-select:none}
+.hs-cover.out{opacity:0;transition:opacity .32s}
+.hs-cover:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 46% 30% at 50% 50%,#eaa94c12,transparent 70%),repeating-linear-gradient(0deg,#0000 0 2px,#00000055 2px 3px)}
+.hs-skip,.hs-st-foot small{font:600 10px var(--mono);letter-spacing:2px;color:#6d6150}
+.hs-skip{position:absolute;right:5%;bottom:6%;animation:hs-dc-c 2.6s both}
+
+/* ── 날짜 카드: 장 제목 카드보다 작고 빠르게(2.6초) ── */
+.hs-daycard{z-index:46;background:#060504;animation:hs-fade-in .25s both}
+@keyframes hs-fade-in{from{opacity:0}}
+.hs-dc-in{position:relative;text-align:center}
+.hs-dc-tag{display:block;font:600 11px var(--mono);letter-spacing:8px;padding-left:8px;color:var(--amb-dim);animation:hs-dc-a 2.6s both}
+.hs-daycard h2{display:flex;align-items:baseline;justify-content:center;gap:18px;margin:26px 0 0;animation:hs-dc-b 2.6s both}
+.hs-daycard h2 span{font:700 30px/1 var(--cond);letter-spacing:.18em;color:var(--amb)}
+.hs-daycard h2 b{font:700 clamp(64px,8vw,104px)/.9 var(--cond);letter-spacing:-.01em;color:transparent;-webkit-text-stroke:1.4px var(--amb-hi);text-shadow:0 0 26px #eaa94c40}
+.hs-dc-rule{display:block;width:0;height:1px;margin:18px auto 16px;background:var(--amb);box-shadow:0 0 10px var(--amb);animation:hs-dc-rule 2.6s both}
+.hs-daycard p{display:block;font:600 13px var(--mono);letter-spacing:3px;color:var(--ink);animation:hs-dc-c 2.6s both}
+@keyframes hs-dc-a{0%{opacity:0;letter-spacing:16px}22%{opacity:1;letter-spacing:8px}84%{opacity:1}100%{opacity:0}}
+@keyframes hs-dc-b{0%,8%{opacity:0;filter:blur(6px);translate:0 5px}30%{opacity:1;filter:none;translate:0 0}84%{opacity:1}100%{opacity:0}}
+@keyframes hs-dc-rule{0%,12%{width:0}38%{width:min(300px,50vw)}84%{opacity:1}100%{opacity:0;width:min(300px,50vw)}}
+@keyframes hs-dc-c{0%,30%{opacity:0}48%{opacity:1}84%{opacity:1}100%{opacity:0}}
+
+/* ── 하루 정산: 데모 끝 화면과 같은 단말기 기록 ── */
+.hs-settle{z-index:44;background:radial-gradient(ellipse at 50% 42%,#17120b,#060504 75%);animation:hs-fade-in .3s both}
+.hs-st-in{position:relative;width:min(600px,88vw);padding:30px 36px 24px;box-sizing:border-box;background:var(--brk),#0e0c09f0;box-shadow:0 0 0 1px var(--hair),0 30px 80px #000c;animation:hs-st-on .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes hs-st-on{0%{clip-path:inset(49.5% 0 49.5% 0);filter:brightness(3)}40%{clip-path:inset(0 0 0 0);filter:brightness(1.6)}100%{filter:none}}
+.hs-st-head{display:block;font:600 11px var(--mono);letter-spacing:3px;color:var(--amb-dim)}
+.hs-settle h2{display:flex;align-items:baseline;gap:14px;margin:12px 0 4px;padding-bottom:12px;border-bottom:1px dashed #eaa94c33;font:700 34px/1 var(--cond);letter-spacing:.04em;color:var(--amb-hi);text-shadow:0 0 16px #eaa94c44}
+.hs-settle h2 em{font:600 14px 'Apple SD Gothic Neo',var(--mono);letter-spacing:1px;color:var(--amb-dim);text-shadow:none}
+.hs-st-log{display:block;margin:14px 0 6px;padding:0;list-style:none;min-height:9em}
+.hs-st-log li{display:block;position:relative;padding-left:20px;font:13.5px/1.95 var(--mono);font-family:var(--mono),'Apple SD Gothic Neo';color:var(--amb);text-shadow:0 0 8px #eaa94c55;white-space:pre-wrap}
+.hs-st-log li:before{content:">";position:absolute;left:0;color:var(--amb-dim);opacity:0}
+.hs-st-log li.now:before,.hs-st-log li.done:before{opacity:1}
+.hs-st-log .hs-th{visibility:hidden}
+.hs-st-log li.now .hs-tv:after{content:"";display:inline-block;width:.55em;height:1em;margin-left:1px;margin-right:-.55em;vertical-align:-2px;background:var(--amb);box-shadow:0 0 6px var(--amb)}
+.hs-st-log li.warn{color:#ff9b80;text-shadow:0 0 8px #e8694a66}
+.hs-st-log li.life{color:#b6e29a;text-shadow:0 0 8px #93d87344}
+.hs-st-log li.dim{color:var(--amb-dim);text-shadow:none}
+.hs-st-foot{display:flex;align-items:center;gap:12px;margin-top:8px}
+.hs-cur{display:block;width:.6em;height:1.05em;background:var(--amb);box-shadow:0 0 8px var(--amb);opacity:0}
+.hs-settle.typed .hs-cur{opacity:1;animation:hs-blink 1s steps(1) infinite}
+.hs-st-foot small{margin-left:auto}
+
+@media(max-width:780px),(max-height:590px){
+ #hud .hs-clock{width:210px;padding:7px 10px}
+ .hs-time{font-size:21px}
+ #hud .hs-res{top:auto;bottom:calc(3% + 4px);right:3%}
+ .hs-cell{min-width:48px;padding:6px 8px}
+ .hs-cell .hs-v{font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){
+ .hs-cell.low,.hs-cell.crit,.hs-phase.late,.hs-chips b i,.hs-vig.deep,.hs-tk-tag:before,.hs-settle.typed .hs-cur{animation:none}
+ .hs-cover *,.hs-tasks *{animation-duration:.01s!important}
+}

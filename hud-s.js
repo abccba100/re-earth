@@ -1,0 +1,375 @@
+// S 데모 화면: 하루 HUD(날짜·시각·자원 다섯 칸) · 「할 수 있는 일」 · 날짜 카드 · 하루 정산 · 산소 비네트.
+// 규칙은 sim/이 정하고 여기서는 받은 상태를 그리기만 한다. index.html은 건드리지 않고 DOM을 JS로 붙인다.
+// 켜져 있는 동안 body에 hs-on 클래스를 달아 옛 #stats·#mission을 감춘다(옛 요소는 지우지 않는다).
+import './hud-s.css'
+
+const pad=n=>String(n).padStart(2,'0')
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+const h=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e}
+const setText=(el,t)=>{t=String(t);if(el.textContent!==t)el.textContent=t}
+const setHTML=(el,t)=>{if(el.__h!==t){el.__h=t;el.innerHTML=t}}
+// 소수는 한 자리까지(느티나무 물 0.5 L 같은 값)
+const num=v=>{const r=Math.round((+v||0)*10)/10;return Number.isInteger(r)?String(r):r.toFixed(1)}
+
+export const CROP_NAME={tomato:'토마토',bean:'콩',sunflower:'해바라기',zelkova:'느티나무'}
+export const MARKER_MODES=['always','picked','off']
+export const MARKER_LABEL={always:'항상',picked:'고른 것만',off:'끄기'}
+
+// 날짜: 1일차 = 2314.04.17
+export function dateFor(day){
+ const d=new Date(Date.UTC(2314,3,16+Math.max(1,day|0)))
+ return d.getUTCFullYear()+'.'+pad(d.getUTCMonth()+1)+'.'+pad(d.getUTCDate())
+}
+// 게임 분(0..1440) → "14:32"
+export function clockText(minute){
+ const m=Math.max(0,Math.min(1440,Math.floor(+minute||0)))
+ return pad(Math.floor(m/60))+':'+pad(m%60)
+}
+export const dayTag=day=>'DAY '+pad(Math.max(0,day|0))
+
+// 자원 부족 판단. 'low' = 호박색 깜빡임, 'crit' = 붉은 깜빡임
+export function resourceLevels(s,power){
+ const lv={water:'',power:'',o2:'',food:'',parts:''}
+ if(!s)return lv
+ const w=s.res?.water??0,f=s.res?.food??0,o=s.o2??100
+ if(w<=0)lv.water='crit';else if(w<2)lv.water='low'
+ if(f<=0)lv.food='low'
+ if(o<60)lv.o2='crit';else if(o<70)lv.o2='low'
+ if(power&&power.budget>0){
+  if(power.load>power.budget)lv.power='crit'
+  else if(power.budget-power.load<10)lv.power='low'
+ }
+ return lv
+}
+
+// 하루 정산 기록 줄(최대 5줄). report={day,water,food,o2,hunger,grown:[{kind,growth}], tank?, gain?}
+// report.day는 방금 끝난 날로 본다
+export function settlementLines(r){
+ const L=[]
+ const tank=r.tank?' / '+num(r.tank)+' L':' L'
+ L.push({t:(r.gain!=null?'응축수 회수 +'+num(r.gain)+' L':'응축수 회수')+'　물 '+num(r.water)+tank})
+ L.push(r.hunger?{t:'식량 없음　다음 날 허기 · 이동 느림',tone:'warn'}:{t:'식량 1끼 소비　남은 식량 '+num(r.food)+'끼'})
+ const o=Math.round(r.o2??0)
+ L.push({t:'산소 정산　'+o+'%'+(o<60?'　· 위험':o<70?'　· 시야 어두움':''),tone:o<70?'warn':''})
+ const g=(r.grown||[]).filter(c=>c&&CROP_NAME[c.kind])
+ if(!g.length)L.push({t:'작물　기록 없음',tone:'dim'})
+ else{
+  const shown=g.slice(0,3).map(c=>CROP_NAME[c.kind]+' '+(c.growth>=1?'수확 가능':Math.floor(c.growth*100)+'%'))
+  L.push({t:'작물　'+shown.join(' · ')+(g.length>3?' 외 '+(g.length-3):''),tone:'life'})
+ }
+ L.push({t:'기록 저장　'+dayTag((r.day|0)+1)+' 06:00 기상',tone:'dim'})
+ return L.slice(0,5)
+}
+
+// 「할 수 있는 일」 글을 본문 · 덧말로 나눈다("온실 탱크가 비었다 — 급수 밸브")
+const splitTask=t=>{const i=String(t).indexOf(' — ');return i<0?[String(t),'']:[t.slice(0,i),t.slice(i+3)]}
+
+const CELLS=[
+ ['water','H₂O','물'],
+ ['power','PWR','전력'],
+ ['o2','O₂','산소'],
+ ['food','FOOD','식량'],
+ ['parts','PARTS','부품'],
+]
+
+export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
+ const hud=document.getElementById('hud')||document.body
+ const tick=name=>{try{sound?.(name)}catch{}}
+
+ // ── 산소 비네트: HUD보다 아래, 3D 화면보다 위 ──
+ const vig=h('div','hs-vig');vig.setAttribute('aria-hidden','true')
+ hud.parentNode?hud.before(vig):document.body.append(vig)
+
+ // ── 왼쪽 위: 날짜·시각 + 하루 막대 + 목표 한 줄 + 상태 표시 ──
+ const clock=h('div','hs-clock',
+  '<div class="hs-row1"><b class="hs-day"></b><strong class="hs-time"></strong><em class="hs-phase"></em></div>'+
+  '<small class="hs-date"></small>'+
+  '<div class="hs-bar" title="06:00 ─ 22:00"><i class="hs-fill"></i><i class="hs-sleep"></i></div>'+
+  '<div class="hs-goal"></div>'+
+  '<div class="hs-chips"></div>')
+ const Q=s=>clock.querySelector(s)
+ const el={day:Q('.hs-day'),time:Q('.hs-time'),phase:Q('.hs-phase'),date:Q('.hs-date'),fill:Q('.hs-fill'),goal:Q('.hs-goal'),chips:Q('.hs-chips')}
+
+ // ── 오른쪽 위: 자원 다섯 칸 ──
+ const res=h('div','hs-res');res.setAttribute('role','group');res.setAttribute('aria-label','자원')
+ const cell={}
+ for(const [k,tag,name] of CELLS){
+  const c=h('div','hs-cell hs-'+k,'<small>'+tag+'</small><b><span class="hs-v"></span><u class="hs-u"></u></b><i class="hs-m"><i></i></i>')
+  c.dataset.name=name
+  res.append(c)
+  cell[k]={el:c,v:c.querySelector('.hs-v'),u:c.querySelector('.hs-u'),m:c.querySelector('.hs-m>i'),prev:null}
+ }
+ hud.append(clock,res)
+
+ // 조작 안내 줄에 Tab 안내를 붙인다
+ const keys=document.getElementById('keys')
+ let keysTab=null
+ if(keys&&!keys.querySelector('.hs-key')){keysTab=h('span','hs-key','　Tab 할 수 있는 일');keys.append(keysTab)}
+
+ let active=false,marker='picked',picked=null,lastDay=1,lastMin=360
+ let overlay=null  // 지금 덮고 있는 날짜 카드·정산 화면
+ function setActive(on){
+  active=!!on
+  document.body.classList.toggle('hs-on',active)
+  clock.hidden=res.hidden=!active
+  if(keysTab)keysTab.hidden=!active
+  if(!active){vignette(0);tasks.close()}
+ }
+
+ // 바뀐 값 옆에 +2 / −1을 잠깐 띄운다(물·식량·부품만: 산소는 계속 조금씩 바뀌어 시끄럽다)
+ function delta(k,d){
+  if(!d)return
+  const e=h('em','hs-d'+(d<0?' neg':''),(d>0?'+':'−')+num(Math.abs(d)))
+  cell[k].el.append(e);setTimeout(()=>e.remove(),1500)
+ }
+ function setCell(k,value,unit,frac,lv,title){
+  const c=cell[k]
+  setText(c.v,value);setText(c.u,unit)
+  c.m.style.width=Math.max(0,Math.min(1,frac))*100+'%'
+  c.el.classList.toggle('low',lv==='low');c.el.classList.toggle('crit',lv==='crit')
+  if(title&&c.el.title!==title){c.el.title=title;c.el.setAttribute('aria-label',title)}
+ }
+
+ // view={goalName, goalDist, near, caption, hold, power:{load,budget}, pin:{left,top}|null, guide, picked}
+ function update(s,view={}){
+  if(!s||!active)return
+  lastDay=s.day;lastMin=s.minute
+  // 날짜·시각
+  setText(el.day,dayTag(s.day));setText(el.time,clockText(s.minute));setText(el.date,dateFor(s.day)+' · 벙커 07')
+  const m=s.minute
+  const phase=m>=1320?['취침 시각 지남','late']:m>=1080?['잠들 수 있음','eve']:['','']
+  setText(el.phase,phase[0]);el.phase.className='hs-phase '+phase[1]
+  el.fill.style.width=Math.max(0,Math.min(1,(m-360)/960))*100+'%'
+  clock.classList.toggle('late',m>=1320)
+
+  // 자원
+  const p=view.power,lv=resourceLevels(s,p)
+  const w=s.res?.water??0,tank=s.tank||12
+  setCell('water',num(w),' / '+num(tank)+' L',w/tank,lv.water,'물 '+num(w)+' L · 탱크 '+num(tank)+' L')
+  if(p)setCell('power',num(p.load),' / '+num(p.budget)+' W',p.budget?p.load/p.budget:0,lv.power,'전력 '+num(p.load)+' W 사용 · 예산 '+num(p.budget)+' W')
+  else setCell('power','--',' W',0,'','전력')
+  const o=Math.round(s.o2??0)
+  setCell('o2',String(o),'%',(o-50)/40,lv.o2,'산소 '+o+'%')
+  const f=s.res?.food??0,pt=s.res?.parts??0
+  setCell('food',num(f),'끼',Math.min(1,f/4),lv.food,'식량 '+num(f)+'끼')
+  setCell('parts',num(pt),'개',Math.min(1,pt/6),'','부품 '+num(pt)+'개')
+  for(const k of ['water','food','parts']){
+   const v=k==='water'?w:k==='food'?f:pt,c=cell[k]
+   if(c.prev!=null&&Math.abs(v-c.prev)>1e-6)delta(k,v-c.prev)
+   c.prev=v
+  }
+
+  // 목표 한 줄: 1일차 안내 또는 고른 일. 없으면 Tab 안내
+  if(view.goalName){
+   const dist=view.goalDist!=null&&isFinite(view.goalDist)?'<em>'+(+view.goalDist).toFixed(1)+' m</em>':''
+   setHTML(el.goal,'<small>'+(view.guide?'목표':'고른 일')+'</small><span>◇　'+esc(view.goalName)+'</span>'+dist)
+   el.goal.className='hs-goal on'
+  }else{
+   setHTML(el.goal,'<kbd>Tab</kbd><span>할 수 있는 일</span>')
+   el.goal.className='hs-goal hint'
+  }
+
+  // 상태 표시: 허기 · 폭풍 · 산소 부족
+  const chips=[]
+  if(s.storm?.state==='on')chips.push('<b class="warn"><i></i>먼지 폭풍　'+clockText(Math.max(0,Math.ceil(s.storm.left??0)))+'</b>')  // 남은 초를 분:초로
+  if(s.hunger)chips.push('<b class="hunger"><i></i>허기　이동 느림</b>')
+  if(o<70)chips.push('<b class="'+(o<60?'warn':'')+'"><i></i>산소 부족　'+(o<60?'오늘 밤 강제 잠':'달리기 불가')+'</b>')
+  setHTML(el.chips,chips.join(''))
+
+  // 위치 표시: 안내 중엔 늘, 아니면 설정(항상/고른 것만/끄기)을 따른다
+  const pin=document.getElementById('pin')
+  if(pin&&'pin' in view){
+   const want=!!view.pin&&!!view.goalName&&!view.near&&(view.guide||marker==='always'||(marker==='picked'&&!!view.picked))
+   pin.hidden=!want
+   if(want){
+    pin.style.left=view.pin.left+'%';pin.style.top=view.pin.top+'%'
+    setText(pin,'◇　'+view.goalName+(view.goalDist!=null?'　'+(+view.goalDist).toFixed(1)+' m':''))
+   }
+  }
+  // 행동 버튼
+  const act=document.getElementById('action')
+  if(act&&view.caption!==undefined){
+   act.hidden=!view.near||!view.caption
+   const hold=view.hold||''
+   if(act.dataset.caption!==view.caption||act.dataset.hold!==String(hold)){
+    act.dataset.caption=view.caption||'';act.dataset.hold=String(hold)
+    act.innerHTML='<kbd>E</kbd> '+esc(view.caption||'')+(hold?' <em>길게</em>':'')
+   }
+  }
+  if(tasks.isOpen())setText(tasksClock,dayTag(s.day)+'　'+clockText(s.minute))
+ }
+
+ // ── 산소 비네트 ──
+ let vigLevel=0
+ function vignette(level){
+  vigLevel=Math.max(0,Math.min(1,+level||0))
+  vig.style.setProperty('--v',vigLevel.toFixed(3))
+  vig.classList.toggle('on',vigLevel>0.001)
+  vig.classList.toggle('deep',vigLevel>.55)
+ }
+
+ // ── 「할 수 있는 일」 ──
+ const layer=h('section','hs-tasks')
+ layer.hidden=true
+ layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.setAttribute('aria-label','할 수 있는 일')
+ layer.innerHTML=
+  '<div class="hs-tk">'+
+   '<header><small class="hs-tk-tag">TASKS　/　07</small><small class="hs-tk-clock"></small></header>'+
+   '<h2>할 수 있는 일</h2>'+
+   '<ol class="hs-tk-list" role="listbox"></ol>'+
+   '<footer><span class="hs-tk-keys"></span><span class="hs-tk-mode"></span></footer>'+
+  '</div>'
+ document.body.append(layer)
+ const tasksClock=layer.querySelector('.hs-tk-clock'),list=layer.querySelector('.hs-tk-list')
+ const keysEl=layer.querySelector('.hs-tk-keys'),modeEl=layer.querySelector('.hs-tk-mode')
+ let items=[],sel=0,pick=null,isOpenT=false,hideTimer=0
+ function render(){
+  list.innerHTML=''
+  if(!items.length){
+   list.append(h('li','hs-tk-empty','지금 고를 수 있는 일 없음<small>잠들 시각을 기다리거나 벙커를 둘러봐 주세요</small>'))
+  }
+  items.forEach((it,i)=>{
+   const [a,b]=splitTask(it.text)
+   const li=h('li','hs-tk-item'+(it.id===picked?' picked':'')+(it.tone==='warn'?' warn':''),
+    '<b>'+pad(i+1)+'</b><span class="hs-tk-t">'+esc(a)+(b?'<em>'+esc(b)+'</em>':'')+'</span>'+(it.id===picked?'<i>◇ 표시 중</i>':''))
+   li.setAttribute('role','option');li.dataset.i=i
+   li.onpointerenter=()=>{if(sel!==i){sel=i;mark();tick('move')}}
+   li.onclick=e=>{e.stopPropagation();choose(i)}
+   list.append(li)
+  })
+  mark()
+  keysEl.innerHTML='<kbd>↑↓</kbd> 고르기　<kbd>Enter</kbd> '+(marker==='off'?'정하기':'위치 표시')+'　<kbd>Tab</kbd> 닫기'
+  modeEl.textContent='위치 표시　'+MARKER_LABEL[marker]
+ }
+ function mark(){
+  ;[...list.children].forEach((li,i)=>{const on=i===sel&&items.length>0;li.classList.toggle('sel',on);li.setAttribute('aria-selected',on?'true':'false')})
+ }
+ function choose(i){
+  const it=items[i];if(!it)return
+  picked=it.id
+  tick('pick')
+  const cb=pick
+  close()
+  cb?.(it)
+ }
+ function open(list_,onPick_){
+  items=(list_||[]).slice(0,6);pick=onPick_||onPick||null
+  const pi=items.findIndex(x=>x.id===picked);sel=pi<0?0:pi
+  clearTimeout(hideTimer)
+  render()
+  setText(tasksClock,dayTag(lastDay)+'　'+clockText(lastMin))
+  layer.hidden=false;layer.classList.remove('out')
+  requestAnimationFrame(()=>layer.classList.add('in'))
+  if(!isOpenT){isOpenT=true;tick('open');onToggle?.(true)}
+ }
+ function close(){
+  if(!isOpenT)return
+  isOpenT=false
+  layer.classList.remove('in');layer.classList.add('out')
+  clearTimeout(hideTimer);hideTimer=setTimeout(()=>{if(!isOpenT)layer.hidden=true},160)
+  tick('close');onToggle?.(false)
+ }
+ layer.addEventListener('pointerdown',e=>{if(e.target===layer)close()})
+ const tasks={open,close,isOpen:()=>isOpenT,toggle:(l,cb)=>isOpenT?close():open(l,cb),get picked(){return picked},set picked(id){picked=id??null}}
+
+ // 다른 화면이 떠 있으면 Tab으로 열지 않는다
+ const blocked=()=>!active||overlay||document.querySelector('dialog[open],.mm-layer,.t3:not([hidden]),.mm-card-title')||(document.getElementById('title')&&!document.getElementById('title').hidden)||(canOpen&&!canOpen())
+ addEventListener('keydown',e=>{
+  if(overlay)return
+  if(!isOpenT){
+   if(e.code==='Tab'&&!e.repeat&&getTasks&&!blocked()){e.preventDefault();e.stopImmediatePropagation();open(getTasks())}
+   return
+  }
+  e.preventDefault();e.stopImmediatePropagation()
+  if(e.repeat&&!/Arrow|Key[WS]/.test(e.code))return
+  const n=items.length
+  if(e.code==='ArrowDown'||e.code==='KeyS'){if(n){sel=(sel+1)%n;mark();tick('move')}}
+  else if(e.code==='ArrowUp'||e.code==='KeyW'){if(n){sel=(sel+n-1)%n;mark();tick('move')}}
+  else if(e.code==='Enter'||e.code==='NumpadEnter'||e.code==='Space'||e.code==='KeyE')choose(sel)
+  else if(/^Digit[1-6]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<n){sel=i;mark();choose(i)}}
+  else if(e.code==='Escape'||e.code==='Tab')close()
+ },true)
+
+ // ── 덮는 화면(날짜 카드·정산) 공통: 클릭·키로 건너뛰기 ──
+ function cover(cls,html,{onSkip}){
+  const o=h('div','hs-cover '+cls,html)
+  o.setAttribute('role','status')
+  document.body.append(o)
+  const key=e=>{if(overlay!==o)return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)onSkip()}
+  o.addEventListener('pointerdown',e=>{e.preventDefault();onSkip()})
+  addEventListener('keydown',key,true)
+  overlay=o
+  return {o,remove(after,ms){
+   removeEventListener('keydown',key,true)
+   o.classList.add('out')
+   setTimeout(()=>{o.remove();if(overlay===o)overlay=null;after?.()},ms)
+  }}
+ }
+
+ // ── 날짜 카드: 약 2.6초. 장 제목 카드보다 작고 빠르게 ──
+ function dayCard(day,dateStr,onDone){
+  tasks.close()
+  const date=dateStr||dateFor(day)
+  let ended=false,timer=0
+  const end=()=>{if(ended)return;ended=true;clearTimeout(timer);c.remove(onDone,380)}
+  const c=cover('hs-daycard',
+   '<div class="hs-dc-in"><small class="hs-dc-tag">BUNKER 07　/　WAKE CYCLE</small>'+
+   '<h2><span>DAY</span><b>'+pad(day)+'</b></h2><i class="hs-dc-rule"></i>'+
+   '<p>'+esc(date)+' · 벙커 07</p></div><small class="hs-skip">클릭하여 건너뛰기</small>',{onSkip:end})
+  tick('day')
+  timer=setTimeout(end,2600)
+  return end
+ }
+
+ // ── 하루 정산: 데모 끝 화면 같은 타자 기록, 5초 안팎 ──
+ function settlement(report,onDone){
+  tasks.close()
+  const lines=settlementLines(report||{})
+  const day=report?.day|0
+  const c=cover('hs-settle',
+   '<div class="hs-st-in"><small class="hs-st-head">BUNKER 07 ─ 동면 캡슐 07 ─ 하루 정산</small>'+
+   '<h2>'+dayTag(day)+'<em>기록 마감</em></h2>'+
+   '<ol class="hs-st-log">'+lines.map(l=>'<li class="'+(l.tone||'')+'"><span class="hs-tv"></span><span class="hs-th">'+esc(l.t)+'</span></li>').join('')+'</ol>'+
+   '<div class="hs-st-foot"><i class="hs-cur"></i><small>클릭 · 아무 키 건너뛰기</small></div></div>',{onSkip:skip})
+  const rows=[...c.o.querySelectorAll('.hs-st-log li')].map((li,i)=>({li,t:lines[i].t,a:li.querySelector('.hs-tv'),b:li.querySelector('.hs-th'),k:0}))
+  const CPS=62,PAUSE=.24
+  let qi=0,acc=-.35,last=0,raf=0,done=false,ended=false,hold=0
+  function step(t){
+   const dt=last?Math.min(.1,(t-last)/1000):0;last=t;acc+=dt*CPS
+   let typed=false
+   while(acc>=1&&qi<rows.length){
+    const r=rows[qi]
+    if(r.k===0)r.li.classList.add('now')
+    r.k++;acc-=1;typed=true
+    r.a.textContent=r.t.slice(0,r.k);r.b.textContent=r.t.slice(r.k)
+    if(r.k>=r.t.length){r.li.classList.remove('now');r.li.classList.add('done');qi++;acc-=PAUSE*CPS}
+   }
+   if(typed)tick('type')
+   if(qi>=rows.length){finish();return}
+   raf=requestAnimationFrame(step)
+  }
+  function finish(){
+   cancelAnimationFrame(raf)
+   for(const r of rows){r.a.textContent=r.t;r.b.textContent='';r.li.classList.remove('now');r.li.classList.add('done')}
+   qi=rows.length;done=true;c.o.classList.add('typed')
+   clearTimeout(hold);hold=setTimeout(end,1700)
+  }
+  function end(){if(ended)return;ended=true;cancelAnimationFrame(raf);clearTimeout(hold);c.remove(onDone,320)}
+  function skip(){done?end():finish()}
+  raf=requestAnimationFrame(step)
+  return end
+ }
+
+ const api={
+  update,vignette,dayCard,settlement,tasks,setActive,
+  // 게임이 멈춰야 하는 화면이 떠 있나
+  isOpen:()=>isOpenT||!!overlay,
+  get markerMode(){return marker},
+  set markerMode(v){if(MARKER_MODES.includes(v)){marker=v;if(isOpenT)render()}},
+  get active(){return active},
+  get vignetteLevel(){return vigLevel},
+  destroy(){setActive(false);clock.remove();res.remove();vig.remove();layer.remove();keysTab?.remove();overlay?.remove();overlay=null}
+ }
+ setActive(true)
+ return api
+}
