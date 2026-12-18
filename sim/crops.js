@@ -1,0 +1,139 @@
+// 작물: 심기·물·성장·시듦·수확. DOM·three.js 없는 순수 모듈.
+// 반환은 {ok, line?, why?} — line/why는 이야기 글 id(실제 한글은 다른 곳에서 찾는다).
+import { CROPS, SLOT_KIND, SLOT_IDS, DAY_START } from './constants.js';
+
+const DAY_MIN = 1440;
+const WATER_USE = { tomato: 1, bean: 1, sunflower: 1, zelkova: 0.5 };
+const SUN_LOOSEN = 2; // 해바라기 흙 풀기 물(L)
+const FREEZER_SEEDS = 2;
+
+const slotType = (slot) => slot.replace(/\d+$/, '');
+const fail = (why) => ({ ok: false, why });
+
+// 물 증감: 0~탱크 범위를 지키고 소수 오차를 눌러 저장 검증을 통과시킨다
+function setWater(s, v) {
+  const r = Math.round(v * 1e6) / 1e6;
+  s.res.water = Math.min(s.tank, Math.max(0, r));
+}
+
+// 슬롯과 작물 목록을 항상 함께 바꾸는 도우미
+function addCrop(s, crop) {
+  s.crops.push(crop);
+  s.slots[crop.slot] = crop.id;
+}
+function removeCrop(s, crop) {
+  s.crops = s.crops.filter((c) => c.id !== crop.id);
+  if (s.slots[crop.slot] === crop.id) s.slots[crop.slot] = null;
+}
+
+function nextId(s) {
+  s.flags.cropSeq = (s.flags.cropSeq || 0) + 1;
+  return 'c' + s.flags.cropSeq;
+}
+
+export function plant(s, slot, kind, now) {
+  if (!SLOT_IDS.includes(slot)) return fail('crop.why.badSlot');
+  if (!Object.hasOwn(CROPS, kind) || SLOT_KIND[slotType(slot)] !== kind) return fail('crop.why.badSlot');
+  const cur = s.slots[slot];
+  if (cur) {
+    const old = s.crops.find((c) => c.id === cur);
+    if (old && !old.wilted) return fail('crop.why.occupied');
+  }
+  if (s.seed[kind] < 1) return fail('crop.why.noSeed');
+  if (kind === 'zelkova' && s.zones.life !== 'open') return fail('crop.why.needLife');
+  const cost = kind === 'sunflower' ? SUN_LOOSEN : 0;
+  if (s.res.water < cost) return fail('crop.why.noWater');
+
+  if (cur) removeCrop(s, s.crops.find((c) => c.id === cur) || { id: cur, slot });
+  s.seed[kind] -= 1;
+  if (cost) setWater(s, s.res.water - cost);
+  const crop = {
+    id: nextId(s), kind, slot, planted: now, growth: 0,
+    wateredDay: 0, dryDays: 0, dusty: false, wilted: false,
+  };
+  if (s.flags.nodule) crop.nodule = true; // 뿌리혹: 콩 수확 뒤 심은 작물 +10%
+  addCrop(s, crop);
+  return { ok: true, line: 'crop.plant.' + kind };
+}
+
+export function water(s, cropId, now) {
+  const c = s.crops.find((x) => x.id === cropId);
+  if (!c) return fail('crop.why.noCrop');
+  if (c.wilted) return fail('crop.why.wilted');
+  if (c.wateredDay === s.day) return fail('crop.why.alreadyWatered');
+  const use = WATER_USE[c.kind];
+  if (s.res.water < use) return fail('crop.why.noWater');
+  setWater(s, s.res.water - use);
+  c.wateredDay = s.day;
+  return { ok: true, line: 'crop.water' };
+}
+
+// 재배등 배율: 온실 슬롯(수경·해바라기)만 단계 × 절전 영향을 받는다
+function lampFactor(s, slot) {
+  const t = slotType(slot);
+  if (t !== 'hydro' && t !== 'sun') return 1;
+  const stage = { 1: 1, 2: 1.3, 3: 1.6 }[s.up.lamp] || 1;
+  const l = s.circ.lamps;
+  const dim = l >= 30 ? 1 : l >= 15 ? 0.6 : 0;
+  return stage * dim;
+}
+
+// 게임 하루는 06:00에 시작한다. 절대 분 → 날짜 번호
+const dayOfAbs = (abs) => Math.floor((abs - DAY_START) / DAY_MIN) + 1;
+
+export function growCrops(s, fromAbs, toAbs) {
+  if (!(toAbs > fromAbs)) return;
+  for (const c of s.crops) {
+    if (c.wilted || c.growth >= 1) continue;
+    const rate = (1 / (CROPS[c.kind].days * DAY_MIN))
+      * lampFactor(s, c.slot) * (c.dusty ? 0.5 : 1) * (c.nodule ? 1.1 : 1);
+    if (rate <= 0) continue;
+    let a = Math.max(fromAbs, c.planted);
+    // 하루 경계로 쪼개 그날 물 받은 구간만 센다
+    while (a < toAbs) {
+      const d = dayOfAbs(a);
+      const end = Math.min(toAbs, DAY_START + d * DAY_MIN);
+      if (c.wateredDay === d) c.growth = Math.min(1, c.growth + (end - a) * rate);
+      a = end;
+    }
+    if (c.growth > 1 - 1e-9) c.growth = 1;
+  }
+}
+
+// 하루 정산: 잠들 때(날짜가 바뀌기 전) 호출
+export function endOfDay(s) {
+  for (const c of s.crops) {
+    if (c.wilted) continue;
+    if (c.wateredDay === s.day) c.dryDays = 0;
+    else {
+      c.dryDays += 1;
+      if (c.dryDays >= 2) c.wilted = true;
+    }
+  }
+}
+
+export function harvest(s, cropId) {
+  const c = s.crops.find((x) => x.id === cropId);
+  if (!c) return fail('crop.why.noCrop');
+  if (c.wilted) return fail('crop.why.wilted');
+  if (c.kind === 'sunflower' || c.kind === 'zelkova') return fail('crop.why.notHarvestable');
+  if (c.growth < 1) return fail('crop.why.notReady');
+  const def = CROPS[c.kind];
+  s.res.food += def.food;
+  s.seed[c.kind] += def.seeds ?? 1; // 콩은 씨앗 수가 없어 1개 되돌려 막다른 길을 막는다
+  let line = 'crop.harvest.' + c.kind;
+  if (c.kind === 'bean') {
+    s.flags.nodule = true;
+    if (!s.flags.c4) { s.flags.c4 = true; line = 'crop.harvest.firstBean'; }
+  }
+  removeCrop(s, c);
+  return { ok: true, line };
+}
+
+// 씨앗도 살아 있는 작물도 없으면 냉동고 예비 씨앗(토마토 2)
+export function reseedFromFreezer(s) {
+  if (Object.values(s.seed).some((n) => n > 0)) return fail('crop.why.hasSeed');
+  if (s.crops.some((c) => !c.wilted)) return fail('crop.why.hasCrop');
+  s.seed.tomato += FREEZER_SEEDS;
+  return { ok: true, line: 'crop.freezerSpare' };
+}
