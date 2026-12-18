@@ -109,7 +109,7 @@ test('물 주기: 오늘 이미 줬으면 작물별 글, 물 모자라면 모자
   s.res.water = 0;
   const r = no(s, 'pot1', 'warn.water.short');
   assert.equal(r.vars.lack, 1);
-  assert.equal(t(r.why, r.vars), '물이 1리터 모자랍니다. 밤사이 4리터가 다시 모여요.');
+  assert.equal(t(r.why, r.vars), '물이 1 L 모자랍니다. 밤사이 4 L가 다시 모여요.');
 });
 
 test('처음부터 기밀문까지: 행동 창구만으로 데모 끝', () => {

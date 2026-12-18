@@ -114,14 +114,15 @@ test('사건: 기억 C를 껐으면 본잎 줄이 바뀐다', () => {
 
 test('EVO 말투 온도: 글 문서 9절 기준', () => {
   const s = newGame();
-  s.o2 = 70;
+  s.o2 = 75;
   assert.equal(evoWarmth(s), 1);
-  s.o2 = 72;
+  s.o2 = 76;
   assert.equal(evoWarmth(s), 2);
   s.o2 = 70;
   s.zones.greenhouse = 'open';
-  assert.equal(evoWarmth(s), 1);
   s.zones.collapsed = 'open';
+  assert.equal(evoWarmth(s), 1);
+  s.zones.depot = 'open';
   assert.equal(evoWarmth(s), 2);
   s.flags.sprout = true;
   assert.equal(evoWarmth(s), 3);

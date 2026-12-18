@@ -28,10 +28,10 @@ export function tutGoal(s) {
 // 열린 구역 수
 export const openCount = (s) => Object.values(s.zones).filter((z) => z === 'open').length;
 
-// EVO 말투 온도(글 문서 9절): 3 = 본잎 뒤, 2 = 열린 구역 3개 이상 또는 산소 72% 이상, 1 = 처음
+// EVO 말투 온도(글 문서 9절): 3 = 본잎 뒤, 2 = 열린 구역 4개 이상 또는 산소 76% 이상, 1 = 처음
 export function evoWarmth(s) {
   if (s.flags.sprout) return 3;
-  if (openCount(s) >= 3 || s.o2 >= 72) return 2;
+  if (openCount(s) >= 4 || s.o2 >= 76) return 2;
   return 1;
 }
 
@@ -100,7 +100,7 @@ export function checkEvents(s) {
   return out;
 }
 
-// 기록 22개(글 문서 11절). id는 s.records의 키, title은 글 id, body는 원문 글 id(다른 모듈에 원문이 있으면 null)
+// 기록 23개(글 문서 11절). id는 s.records의 키, title은 글 id, body는 원문 글 id(다른 모듈에 원문이 있으면 null)
 const rec = (id, no, after = null, body = null) => ({ id, title: 'rec.title.' + no, body, after });
 export const RECORDS = [
   rec('j01', 'j01', 'tut.seeds.after'),
