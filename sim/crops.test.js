@@ -206,18 +206,69 @@ test('느티나무: 생명 유지실이 열려야 하고 물 0.5 L', () => {
   assert.ok(Math.abs(first(s).growth - 0.25) < 1e-9);
 });
 
-test('냉동고 예비 씨앗: 씨앗도 살아 있는 작물도 없을 때만', () => {
+test('냉동고(a): 식량 줄이 막히면 토마토 2, 해바라기 씨앗·작물은 막지 않는다', () => {
   const s = newGame();
-  assert.equal(reseedFromFreezer(s).ok, false);
+  s.flags.c4 = true; s.flags.sprout = true; // (b)(c) 배제
+  assert.equal(reseedFromFreezer(s).ok, false); // 토마토 씨앗 있음
   s.seed.tomato = 1;
   plant(s, 'pot0', 'tomato', 0);
-  assert.equal(reseedFromFreezer(s).ok, false); // 살아 있는 작물
+  assert.equal(reseedFromFreezer(s).ok, false); // 살아 있는 토마토
   first(s).wilted = true;
+  s.seed.sunflower = 5; // 관계없는 씨앗·작물
+  s.crops.push({ id: 'x', kind: 'sunflower', slot: 'sun0', planted: 0, growth: 0, wateredDay: 0, dryDays: 0, dusty: false, wilted: false });
+  s.slots.sun0 = 'x';
   const r = reseedFromFreezer(s);
-  assert.equal(r.ok, true);
+  assert.deepEqual(r.grants, ['crop.freezerSpare']);
   assert.equal(r.line, 'crop.freezerSpare');
   assert.equal(s.seed.tomato, 2);
   assert.equal(reseedFromFreezer(s).ok, false);
+});
+
+test('냉동고(b): 첫 풋콩 전 콩 씨앗·작물이 없으면 콩 2', () => {
+  const s = newGame();
+  const r = reseedFromFreezer(s);
+  assert.deepEqual(r.grants, ['crop.freezerSpare.bean']);
+  assert.equal(s.seed.bean, 2);
+  assert.equal(s.seed.tomato, 3);
+  plant(s, 'hydro0', 'bean', 0);
+  s.seed.bean = 0;
+  assert.equal(reseedFromFreezer(s).ok, false); // 살아 있는 콩
+  s.flags.c4 = true; s.flags.sprout = true; first(s).wilted = true;
+  assert.equal(reseedFromFreezer(s).ok, false); // c4 이후엔 콩 지급 없음
+});
+
+test('냉동고(c): C-4 이후 느티나무 줄이 막히면 느티나무 1', () => {
+  const s = newGame();
+  s.flags.c4 = true;
+  const r = reseedFromFreezer(s);
+  assert.deepEqual(r.grants, ['crop.freezerSpare.zelkova']);
+  assert.equal(s.seed.zelkova, 1);
+  assert.equal(reseedFromFreezer(s).ok, false);
+  s.seed.zelkova = 0; s.flags.sprout = true;
+  assert.equal(reseedFromFreezer(s).ok, false); // 이미 본잎
+  s.flags.sprout = false;
+  s.zones.life = 'open'; s.seed.zelkova = 1;
+  plant(s, 'nursery0', 'zelkova', 0);
+  assert.equal(reseedFromFreezer(s).ok, false); // 살아 있는 느티나무
+});
+
+test('여러 줄이 한꺼번에 막히면 지급이 합쳐진다', () => {
+  const s = newGame();
+  s.seed.tomato = 0;
+  const r = reseedFromFreezer(s);
+  assert.deepEqual(r.grants, ['crop.freezerSpare', 'crop.freezerSpare.bean']);
+  assert.equal(restore(serialize(s)).notice, '');
+});
+
+test('14:00에 물을 주면 14:00부터만 자란다', () => {
+  const s = newGame();
+  plant(s, 'pot0', 'tomato', 360);
+  s.minute = 840;
+  water(s, first(s).id, absMin(s));
+  growCrops(s, 360, 840);
+  assert.equal(first(s).growth, 0);
+  growCrops(s, 840, 1440 + 360);
+  assert.ok(Math.abs(first(s).growth - (1440 + 360 - 840) / (3 * 1440)) < 1e-9);
 });
 
 test('작물 상태는 심기·수확 뒤 저장·복원을 통과한다', () => {

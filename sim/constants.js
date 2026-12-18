@@ -7,7 +7,7 @@ export const REAL_PER_MIN = 0.625; // 게임 1분 = 실제 0.625초
 
 export const CROPS = {
   tomato: { days: 3, food: 1, seeds: 2, slots: 'workroom' },
-  bean: { days: 4, food: 2, slots: 'hydro' },
+  bean: { days: 4, food: 2, seeds: 1, slots: 'hydro' },
   sunflower: { days: 6, slots: 'sunbed' },
   zelkova: { days: 4, slots: 'nursery' },
 };

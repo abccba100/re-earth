@@ -65,6 +65,7 @@ export function water(s, cropId, now) {
   if (s.res.water < use) return fail('crop.why.noWater');
   setWater(s, s.res.water - use);
   c.wateredDay = s.day;
+  c.wateredAt = now; // 물 준 시각(절대 분): 이 시각부터만 자란다
   return { ok: true, line: 'crop.water' };
 }
 
@@ -93,7 +94,8 @@ export function growCrops(s, fromAbs, toAbs) {
     while (a < toAbs) {
       const d = dayOfAbs(a);
       const end = Math.min(toAbs, DAY_START + d * DAY_MIN);
-      if (c.wateredDay === d) c.growth = Math.min(1, c.growth + (end - a) * rate);
+      const from = Math.max(a, c.wateredAt ?? -Infinity);
+      if (c.wateredDay === d && end > from) c.growth = Math.min(1, c.growth + (end - from) * rate);
       a = end;
     }
     if (c.growth > 1 - 1e-9) c.growth = 1;
@@ -120,7 +122,7 @@ export function harvest(s, cropId) {
   if (c.growth < 1) return fail('crop.why.notReady');
   const def = CROPS[c.kind];
   s.res.food += def.food;
-  s.seed[c.kind] += def.seeds ?? 1; // 콩은 씨앗 수가 없어 1개 되돌려 막다른 길을 막는다
+  s.seed[c.kind] += def.seeds;
   let line = 'crop.harvest.' + c.kind;
   if (c.kind === 'bean') {
     s.flags.nodule = true;
@@ -130,10 +132,22 @@ export function harvest(s, cropId) {
   return { ok: true, line };
 }
 
-// 씨앗도 살아 있는 작물도 없으면 냉동고 예비 씨앗(토마토 2)
+// 냉동고 예비 씨앗: 필수 줄마다 따로 판단해 막다른 길을 막는다. 지급 목록을 돌려준다
+const living = (s, ...kinds) => s.crops.some((c) => !c.wilted && kinds.includes(c.kind));
 export function reseedFromFreezer(s) {
-  if (Object.values(s.seed).some((n) => n > 0)) return fail('crop.why.hasSeed');
-  if (s.crops.some((c) => !c.wilted)) return fail('crop.why.hasCrop');
-  s.seed.tomato += FREEZER_SEEDS;
-  return { ok: true, line: 'crop.freezerSpare' };
+  const grants = [];
+  // (a) 식량: 토마토·콩 씨앗이 없고 살아 있는 토마토·콩도 없다
+  if (s.seed.tomato + s.seed.bean === 0 && !living(s, 'tomato', 'bean')) {
+    s.seed.tomato += FREEZER_SEEDS; grants.push('crop.freezerSpare');
+  }
+  // (b) C-4용 콩
+  if (!s.flags.c4 && s.seed.bean === 0 && !living(s, 'bean')) {
+    s.seed.bean += FREEZER_SEEDS; grants.push('crop.freezerSpare.bean');
+  }
+  // (c) 엔딩용 느티나무
+  if (s.flags.c4 && !s.flags.sprout && s.seed.zelkova === 0 && !living(s, 'zelkova')) {
+    s.seed.zelkova += 1; grants.push('crop.freezerSpare.zelkova');
+  }
+  if (!grants.length) return fail('crop.why.noSpareNeeded');
+  return { ok: true, line: grants[0], grants };
 }
