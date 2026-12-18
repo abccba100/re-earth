@@ -3,9 +3,11 @@
 // 실행: npx vite --host 127.0.0.1 --port 5191 --strictPort 를 띄운 뒤 GAME_URL=http://127.0.0.1:5191 node check-hud.mjs [이름 거르기]
 import {chromium} from 'playwright'
 import {readFileSync,mkdirSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import assert from 'node:assert/strict'
 const PAGE_URL=(process.env.GAME_URL||'http://127.0.0.1:5191')+'/check-hud.html'
-const OUT=process.env.OUT||'/private/tmp/claude-501/s/615214317422/scratchpad/hud'
+const OUT=process.env.OUT||join(tmpdir(),'reearth-hud')
 const only=process.argv[2]
 mkdirSync(OUT,{recursive:true})
 
@@ -21,6 +23,9 @@ ${HUD}
 // 임시 확인 페이지: 작업실 3D 화면 위에 새 HUD를 얹어 본다. 파일로 남기지 않는다.
 import {world} from './world.js'
 import {createHud,dateFor,clockText,settlementLines,resourceLevels} from './hud-s.js'
+import {newGame,absMin} from './sim/state.js'
+import {sleep} from './sim/clock.js'
+import {plant,water as waterCrop,growCrops,endOfDay} from './sim/crops.js'
 const W=world()
 W.camera.position.set(0,1.6,.55);W.camera.lookAt(0,1.5,-4);W.camera.updateMatrixWorld()
 // 타이틀 모드는 손에 흙 봉지를 들려 화면을 가린다. 빈 상태로 그려 보고 안 되면 타이틀 모드로
@@ -35,9 +40,25 @@ window.TASKS=[
  {id:'t4',text:'재배등 2단계 업그레이드 — 부품 2',target:'panel'},
  {id:'t5',text:'읽지 않은 기록 — 캡슐 03 이름판',target:'plate03'},
 ]
-window.hud=createHud({getTasks:()=>window.TASKS,onPick:it=>window.picks.push(it.id)})
+window.toggles=[]
+window.hud=createHud({getTasks:()=>window.TASKS,onPick:it=>window.picks.push(it.id),onToggle:v=>window.toggles.push(v)})
 window.H={dateFor,clockText,settlementLines,resourceLevels}
-window.S=(o={})=>({version:4,day:3,minute:872,res:{water:7,food:2,parts:3},tank:12,o2:76,crops:[],zones:{},up:{lamp:1,cond:1,battery:1,torch:1},circ:{},flags:{},hunger:false,storm:{state:'none',left:90},...o,res:{water:7,food:2,parts:3,...(o.res||{})}})
+// 가짜 상태는 실제 생성기(newGame)로 만들고 바꾼다: 상태 모양이 바뀌면 여기서 드러나게
+const merge=(s,o)=>{for(const [k,v] of Object.entries(o)){if(v&&typeof v==='object'&&!Array.isArray(v)&&s[k]&&typeof s[k]==='object')Object.assign(s[k],v);else s[k]=v}return s}
+window.S=(o={})=>{const s=newGame();merge(s,{day:3,minute:872,o2:76,res:{water:7,food:2,parts:3}});return merge(s,o)}
+// 실제 sleep() 결과: 작물을 심고 물을 준 뒤 18:20에 잠든다
+window.realSleep=({food=2,water=5,grow=[.5,.58],skipWater=false}={})=>{
+ const s=newGame();merge(s,{day:3,minute:420,res:{water,food,parts:0}});s.seed.bean=2;s.zones.greenhouse='open'
+ const now=()=>absMin(s)
+ const a=plant(s,'pot0','tomato',now()),b=plant(s,'hydro0','bean',now())
+ if(!a.ok||!b.ok)throw new Error('심기 실패 '+JSON.stringify([a,b]))
+ s.crops.forEach((c,i)=>{c.growth=grow[i]??0;if(!skipWater)waterCrop(s,c.id,now())})
+ s.minute=1100
+ const before=s.o2
+ const r=sleep(s,{hooks:{grow:growCrops,endOfDay}})
+ if(!r)throw new Error('잠들기 실패')
+ return {r,tank:s.tank,o2delta:s.o2-before,wilted:s.crops.filter(c=>c.wilted).map(c=>c.kind),dry:s.crops.filter(c=>!c.wilted&&c.dryDays>0).length}
+}
 window.ready=true
 </script>`
 
@@ -52,15 +73,40 @@ await p.goto(PAGE_URL);await p.waitForFunction(()=>window.ready,null,{timeout:30
 // ── 순수 계산 검사 ──
 const pure=await p.evaluate(()=>({
  d1:H.dateFor(1),d4:H.dateFor(4),d15:H.dateFor(15),c1:H.clockText(872),c2:H.clockText(360),c3:H.clockText(1440),
- lines:H.settlementLines({day:3,water:10,food:1,o2:74,hunger:false,grown:[{kind:'tomato',growth:.67},{kind:'bean',growth:1}],tank:12,gain:4}),
+ // 덧붙는 값이 모두 있을 때(넘침·o2delta·시듦이 위)
+ full:H.settlementLines({day:4,water:12,food:1,o2:74,hunger:false,grown:[{kind:'bean',growth:.65}],tank:12,cond:4,overflow:1,o2delta:1.4,wilted:['tomato']}),
+ // 실제 sleep() 결과 그대로(덧붙는 값 없음)
+ real:(()=>{const x=realSleep();return {day:x.r.day,lines:H.settlementLines(x.r)}})(),
+ // 실제 sleep() + 허기 + 물 못 받음
+ hungry:(()=>{const x=realSleep({food:0,skipWater:true});return {r:x.r,lines:H.settlementLines({...x.r,tank:x.tank,dry:x.dry,o2delta:x.o2delta})}})(),
+ rec:H.settlementLines({day:5,water:3,food:2,o2:70,grown:[],recordsRead:{n:2,total:9}}),
+ none:H.settlementLines({day:2,water:4,food:1,o2:72,grown:[]}),
  lv:H.resourceLevels({res:{water:1,food:0},o2:58},{load:95,budget:100})
 }))
+const T=a=>a.map(l=>l.t)
 assert.equal(pure.d1,'2314.04.17');assert.equal(pure.d4,'2314.04.20');assert.equal(pure.d15,'2314.05.01')
 assert.equal(pure.c1,'14:32');assert.equal(pure.c2,'06:00');assert.equal(pure.c3,'24:00')
-assert.ok(pure.lines.length<=5)
-assert.ok(pure.lines.every(l=>!/!/.test(l.t)),'느낌표 금지')
+// s-demo-text.md 2.4절 글 그대로
+assert.deepEqual(T(pure.full),[
+ 'LOG　/　07　DAY 03 마감 · 2314.04.19',
+ '물　+4 L　→　탱크 12 / 12 L　· 넘침 1 L',
+ '식량　−1끼　→　1끼',
+ '산소 여유량　74%　(+1.4)',
+ '토마토 시듦 · 이틀째 물 없음'])
+assert.equal(pure.real.day,4,'sleep()은 깨어난 날을 준다')
+assert.equal(pure.real.lines[0].t,'LOG　/　07　DAY 03 마감 · 2314.04.19','끝난 날 = report.day−1')
+assert.match(pure.real.lines[4].t,/^작물 2포기 성장 · /)
+assert.equal(pure.hungry.r.hunger,true)
+assert.match(pure.hungry.lines[2].t,/　· 허기$/)
+assert.match(pure.hungry.lines[4].t,/^물 못 받은 작물 2포기 · 내일 못 받으면 시듦$/)
+assert.equal(pure.rec[4].t,'기록 2건 추가 · 보관함 9건')
+assert.equal(pure.none[4].t,'작물 없음')
+for(const L of [pure.full,pure.real.lines,pure.hungry.lines,pure.rec,pure.none]){
+ assert.equal(L.length,5,'머리 1 + 본문 4')
+ assert.ok(L.every(l=>!/!|undefined|NaN/.test(l.t)),'느낌표·빈 값 없음 '+T(L).join(' | '))
+}
 assert.deepEqual(pure.lv,{water:'low',power:'low',o2:'crit',food:'low',parts:''})
-console.log('순수 계산 통과',pure.lines.map(l=>l.t).join(' | '))
+console.log('순수 계산 통과\n '+T(pure.real.lines).join('\n ')+'\n '+T(pure.hungry.lines).join('\n '))
 
 const P={power:{load:85,budget:100}}
 const shot=async(name,fn,wait=250)=>{
@@ -79,10 +125,10 @@ await shot('02_hud_day1_guide',()=>{hud.update(S({day:1,minute:402,res:{water:4,
 await shot('03_hud_day1_near',()=>{hud.update(S({day:1,minute:405,res:{water:4,food:2,parts:0}}),{power:{load:72,budget:100},guide:true,goalName:'작업실 화분',goalDist:.9,pin:{left:38,top:52},near:true,caption:'흙 붓기',hold:620})})
 // 3) 부족: 저녁, 물 1, 전력 빠듯, 산소 66, 식량 0, 허기, 폭풍, 고른 일 + 부품 +2
 if(!only||'04'.includes(only)||only.includes('04')){
- await up({day:5,minute:1250,res:{water:1,food:0,parts:1},o2:66,hunger:true,storm:{state:'on',left:72}},{power:{load:96,budget:100},goalName:'생명 유지실 문',goalDist:8.4,pin:{left:62,top:48},picked:true})
+ await up({day:5,minute:1250,res:{water:1,food:0,parts:1},o2:66,hunger:true,storm:{state:'active',left:72}},{power:{load:96,budget:100},goalName:'생명 유지실 문',goalDist:8.4,pin:{left:62,top:48},picked:true})
  await p.waitForTimeout(1600)
 }
-await shot('04_hud_low',()=>{hud.vignette(.4);hud.update(S({day:5,minute:1262,res:{water:1,food:0,parts:3},o2:66,hunger:true,storm:{state:'on',left:61}}),{power:{load:96,budget:100},goalName:'생명 유지실 문',goalDist:8.4,pin:{left:62,top:48},picked:true,caption:''})},450)
+await shot('04_hud_low',()=>{hud.vignette(.4);hud.update(S({day:5,minute:1262,res:{water:1,food:0,parts:3},o2:66,hunger:true,storm:{state:'active',left:61}}),{power:{load:96,budget:100},goalName:'생명 유지실 문',goalDist:8.4,pin:{left:62,top:48},picked:true,caption:''})},450)
 // 4) 위험: 22시 지남, 물 0, 산소 57, 비네트 진하게, 위치 표시 끄기
 await shot('05_hud_crit',()=>{hud.markerMode='off';hud.vignette(.85);hud.update(S({day:6,minute:1340,res:{water:0,food:1,parts:0},o2:57}),{power:{load:104,budget:100},goalName:'동면 캡슐 07',goalDist:12.6,pin:{left:50,top:50},picked:true,caption:''})},800)
 if(!only){
@@ -125,9 +171,10 @@ assert.equal(await p.evaluate(()=>hud.isOpen()),false)
 await p.evaluate(()=>{hud.dayCard(5,'2314.04.21',()=>window.dcDone++)});await p.waitForTimeout(200)
 await p.keyboard.press('Space');await p.waitForFunction(()=>window.dcDone===2,null,{timeout:1500})
 
-// 7) 하루 정산: 타자 중간 · 다 찍힌 모습, 끝나면 onDone
-const R={day:3,water:10,food:1,o2:74,hunger:false,grown:[{kind:'tomato',growth:.67},{kind:'bean',growth:.25},{kind:'zelkova',growth:1}],tank:12,gain:4}
-await p.evaluate(R=>{window.stDone=0;hud.settlement(R,()=>window.stDone++)},R)
+assert.deepEqual(await p.evaluate(()=>window.toggles.slice(-4)),[true,false,true,false],'날짜 카드도 onToggle')
+
+// 7) 하루 정산: 실제 sleep() 결과 + 게임이 덧붙일 값. 타자 중간 · 다 찍힌 모습, 끝나면 onDone
+await p.evaluate(()=>{window.stDone=0;const x=realSleep();hud.settlement({...x.r,tank:x.tank,cond:4,o2delta:x.o2delta},()=>window.stDone++)})
 await p.waitForTimeout(1500)
 if(!only||'10'.includes(only))await p.screenshot({path:`${OUT}/10_settle_typing.jpg`,quality:90}),console.log('찍음 10_settle_typing')
 await p.waitForFunction(()=>document.querySelector('.hs-settle.typed'),null,{timeout:6000})
@@ -136,17 +183,23 @@ if(!only||'11'.includes(only))await p.screenshot({path:`${OUT}/11_settle_done.jp
 const t0=Date.now()
 await p.waitForFunction(()=>window.stDone===1,null,{timeout:5000})
 console.log('정산 다 찍힌 뒤 닫힘까지',Date.now()-t0,'ms')
-// 허기 정산 + 클릭 두 번으로 건너뛰기
-await p.evaluate(()=>hud.settlement({day:6,water:3,food:0,o2:63,hunger:true,grown:[],tank:16},()=>window.stDone++))
+// 허기 + 물 못 받은 작물 정산(실제 sleep() 결과, 덧붙는 값 없이) + 클릭 두 번으로 건너뛰기
+await p.evaluate(()=>{const x=realSleep({food:0,skipWater:true});hud.settlement({...x.r,dry:x.dry},()=>window.stDone++)})
 await p.waitForTimeout(400)
 await p.mouse.click(640,360);await p.waitForTimeout(250)
 if(!only||'12'.includes(only))await p.screenshot({path:`${OUT}/12_settle_hunger.jpg`,quality:90}),console.log('찍음 12_settle_hunger')
 await p.mouse.click(640,360)
 await p.waitForFunction(()=>window.stDone===2,null,{timeout:1500})
+assert.deepEqual(await p.evaluate(()=>window.toggles.slice(-4)),[true,false,true,false],'정산도 onToggle')
+// 폭풍 예보(warn) 상태는 옅은 표시
+await p.evaluate(()=>hud.update(S({storm:{state:'warn'}}),{power:{load:85,budget:100}}))
+assert.equal(await p.evaluate(()=>document.querySelector('.hs-chips b.faint')?.textContent),'먼지 폭풍 예보')
+// 막힌 Tab도 기본 동작(초점 이동)은 막는다
+assert.equal(await p.evaluate(()=>{const e=new KeyboardEvent('keydown',{code:'Tab',key:'Tab',cancelable:true,bubbles:true});document.body.dispatchEvent(e);const r=e.defaultPrevented;hud.tasks.close();return r}),true)
 
 // 8) 큰 화면 한 장
 await p.setViewportSize({width:1920,height:1080});await p.waitForTimeout(200);await p.evaluate(()=>redraw())
-await shot('13_hud_1920',()=>{hud.update(S({day:4,minute:1100,res:{water:9,food:3,parts:5},tank:16,o2:78}),{power:{load:113,budget:120},goalName:'정비고 창고',goalDist:21.3,pin:{left:70,top:46},picked:true})})
+await shot('13_hud_1920',()=>{hud.update(S({day:5,minute:1100,res:{water:9,food:3,parts:5},tank:16,o2:78,storm:{state:'warn'}}),{power:{load:113,budget:120},goalName:'정비고 창고',goalDist:21.3,pin:{left:70,top:46},picked:true})})
 
 assert.equal(errors.length,0,'페이지 오류 없음')
 console.log('검사 모두 통과')

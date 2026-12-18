@@ -42,23 +42,50 @@ export function resourceLevels(s,power){
  return lv
 }
 
-// 하루 정산 기록 줄(최대 5줄). report={day,water,food,o2,hunger,grown:[{kind,growth}], tank?, gain?}
-// report.day는 방금 끝난 날로 본다
-export function settlementLines(r){
- const L=[]
- const tank=r.tank?' / '+num(r.tank)+' L':' L'
- L.push({t:(r.gain!=null?'응축수 회수 +'+num(r.gain)+' L':'응축수 회수')+'　물 '+num(r.water)+tank})
- L.push(r.hunger?{t:'식량 없음　다음 날 허기 · 이동 느림',tone:'warn'}:{t:'식량 1끼 소비　남은 식량 '+num(r.food)+'끼'})
+// 작물 자람 단계 이름(docs/story/s-demo-text.md 7절 문턱값). 첫 문턱 전은 '흙 속'
+const STAGES={
+ tomato:[[.12,'싹'],[.35,'본잎'],[.6,'꽃'],[.8,'열매'],[1,'익음']],
+ bean:[[.06,'발아'],[.16,'떡잎'],[.3,'본잎'],[.6,'꽃'],[.78,'꼬투리'],[1,'풋콩']],
+ sunflower:[[.1,'싹'],[.3,'본잎'],[.55,'줄기'],[.8,'봉오리']],
+ zelkova:[[.08,'불림'],[.22,'발아'],[.4,'떡잎'],[.82,'줄기'],[1,'본잎']],
+}
+export function stageOf(kind,growth){
+ let name='흙 속'
+ for(const [at,n] of STAGES[kind]||[])if(growth>=at)name=n
+ return name
+}
+const signed=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1)
+const cropName=c=>CROP_NAME[typeof c==='string'?c:c?.kind]||(typeof c==='string'?c:'작물')
+
+// 하루 정산 기록 5줄(머리 1 + 본문 4). 글은 docs/story/s-demo-text.md 2.4절 그대로.
+// report는 sim/clock.js sleep()의 결과 {day(깨어난 날), water, food, o2, hunger, grown:[{kind,growth}]}.
+// report.day−1이 방금 끝난 날이다. 있으면 쓰는 것: tank, cond(밤새 모인 물), o2delta, overflow(넘친 L),
+// wilted(시든 작물: 종류 배열·{kind} 배열·개수), dry(물 못 받은 포기 수), recordsRead({n,total} 또는 수, recordsTotal)
+export function settlementLines(r={}){
+ const ended=Math.max(1,(r.day|0)-1)
+ const L=[{t:'LOG　/　07　'+dayTag(ended)+' 마감 · '+dateFor(ended),tone:'head'}]
+ // 둘째 줄: 물
+ const tank=r.tank!=null?num(r.water)+' / '+num(r.tank)+' L':num(r.water)+' L'
+ L.push({t:'물　'+(r.cond!=null?'+'+num(r.cond)+' L　→　':'→　')+'탱크 '+tank+(r.overflow>0?'　· 넘침 '+num(r.overflow)+' L':'')})
+ // 셋째 줄: 식량. 먹을 게 없었으면 −1 대신 0끼 그대로 + 허기
+ L.push(r.hunger?{t:'식량　−0끼　→　'+num(r.food??0)+'끼　· 허기',tone:'warn'}:{t:'식량　−1끼　→　'+num(r.food??0)+'끼'})
+ // 넷째 줄: 산소
  const o=Math.round(r.o2??0)
- L.push({t:'산소 정산　'+o+'%'+(o<60?'　· 위험':o<70?'　· 시야 어두움':''),tone:o<70?'warn':''})
+ L.push({t:'산소 여유량　'+o+'%'+(isFinite(r.o2delta)?'　('+signed(+r.o2delta)+')':''),tone:o<70?'warn':''})
+ // 다섯째 줄: 하나만, 위가 먼저(시듦 → 물 못 받음 → 기록 → 성장 → 작물 없음)
+ const wil=Array.isArray(r.wilted)?r.wilted:r.wilted>0?Array(r.wilted|0).fill('작물'):[]
+ const recN=typeof r.recordsRead==='object'&&r.recordsRead?r.recordsRead.n:r.recordsRead
+ const recT=typeof r.recordsRead==='object'&&r.recordsRead?r.recordsRead.total:r.recordsTotal
  const g=(r.grown||[]).filter(c=>c&&CROP_NAME[c.kind])
- if(!g.length)L.push({t:'작물　기록 없음',tone:'dim'})
- else{
-  const shown=g.slice(0,3).map(c=>CROP_NAME[c.kind]+' '+(c.growth>=1?'수확 가능':Math.floor(c.growth*100)+'%'))
-  L.push({t:'작물　'+shown.join(' · ')+(g.length>3?' 외 '+(g.length-3):''),tone:'life'})
+ if(wil.length)L.push({t:cropName(wil[0])+' 시듦 · 이틀째 물 없음',tone:'warn'})
+ else if(r.dry>0)L.push({t:'물 못 받은 작물 '+(r.dry|0)+'포기 · 내일 못 받으면 시듦',tone:'warn'})
+ else if(recN>0)L.push({t:'기록 '+(recN|0)+'건 추가'+(recT!=null?' · 보관함 '+(recT|0)+'건':'')})
+ else if(g.length){
+  const best=g.reduce((a,c)=>c.growth>a.growth?c:a)
+  L.push({t:'작물 '+g.length+'포기 성장 · '+CROP_NAME[best.kind]+' '+stageOf(best.kind,best.growth),tone:'life'})
  }
- L.push({t:'기록 저장　'+dayTag((r.day|0)+1)+' 06:00 기상',tone:'dim'})
- return L.slice(0,5)
+ else L.push({t:'작물 없음',tone:'dim'})
+ return L
 }
 
 // 「할 수 있는 일」 글을 본문 · 덧말로 나눈다("온실 탱크가 비었다 — 급수 밸브")
@@ -149,7 +176,7 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
   if(p)setCell('power',num(p.load),' / '+num(p.budget)+' W',p.budget?p.load/p.budget:0,lv.power,'전력 '+num(p.load)+' W 사용 · 예산 '+num(p.budget)+' W')
   else setCell('power','--',' W',0,'','전력')
   const o=Math.round(s.o2??0)
-  setCell('o2',String(o),'%',(o-50)/40,lv.o2,'산소 '+o+'%')
+  setCell('o2',String(o),'%',(o-50)/40,lv.o2,'산소 여유량 '+o+'%')
   const f=s.res?.food??0,pt=s.res?.parts??0
   setCell('food',num(f),'끼',Math.min(1,f/4),lv.food,'식량 '+num(f)+'끼')
   setCell('parts',num(pt),'개',Math.min(1,pt/6),'','부품 '+num(pt)+'개')
@@ -171,7 +198,9 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
 
   // 상태 표시: 허기 · 폭풍 · 산소 부족
   const chips=[]
-  if(s.storm?.state==='on')chips.push('<b class="warn"><i></i>먼지 폭풍　'+clockText(Math.max(0,Math.ceil(s.storm.left??0)))+'</b>')  // 남은 초를 분:초로
+  // 폭풍 상태: sim/constants.js STORM_STATES = none | warn | active | done
+  if(s.storm?.state==='active')chips.push('<b class="warn"><i></i>먼지 폭풍　환기창 닫기　'+clockText(Math.max(0,Math.ceil(s.storm.left??0)))+'</b>')  // 남은 초를 분:초로
+  else if(s.storm?.state==='warn')chips.push('<b class="faint"><i></i>먼지 폭풍 예보</b>')
   if(s.hunger)chips.push('<b class="hunger"><i></i>허기　이동 느림</b>')
   if(o<70)chips.push('<b class="'+(o<60?'warn':'')+'"><i></i>산소 부족　'+(o<60?'오늘 밤 강제 잠':'달리기 불가')+'</b>')
   setHTML(el.chips,chips.join(''))
@@ -226,7 +255,8 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
  function render(){
   list.innerHTML=''
   if(!items.length){
-   list.append(h('li','hs-tk-empty','지금 고를 수 있는 일 없음<small>잠들 시각을 기다리거나 벙커를 둘러봐 주세요</small>'))
+   // task.empty (s-demo-text.md 4.5절)
+   list.append(h('li','hs-tk-empty','<span class="hs-tk-t">지금 할 수 있는 일이 없다<em>곁에서 몇 시간 보내거나 잠들기</em></span>'))
   }
   items.forEach((it,i)=>{
    const [a,b]=splitTask(it.text)
@@ -273,11 +303,15 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
  const tasks={open,close,isOpen:()=>isOpenT,toggle:(l,cb)=>isOpenT?close():open(l,cb),get picked(){return picked},set picked(id){picked=id??null}}
 
  // 다른 화면이 떠 있으면 Tab으로 열지 않는다
- const blocked=()=>!active||overlay||document.querySelector('dialog[open],.mm-layer,.t3:not([hidden]),.mm-card-title')||(document.getElementById('title')&&!document.getElementById('title').hidden)||(canOpen&&!canOpen())
+ const modalUp=()=>document.querySelector('dialog[open],.mm-layer,.t3:not([hidden]),.mm-card-title')||(document.getElementById('title')&&!document.getElementById('title').hidden)
  addEventListener('keydown',e=>{
   if(overlay)return
   if(!isOpenT){
-   if(e.code==='Tab'&&!e.repeat&&getTasks&&!blocked()){e.preventDefault();e.stopImmediatePropagation();open(getTasks())}
+   // 게임 중 Tab은 늘 막는다(초점이 브라우저로 새지 않게). 다른 창이 떠 있으면 그 창의 초점 이동에 맡긴다
+   if(e.code==='Tab'&&active&&!modalUp()){
+    e.preventDefault()
+    if(!e.repeat&&getTasks&&!(canOpen&&!canOpen())){e.stopImmediatePropagation();open(getTasks())}
+   }
    return
   }
   e.preventDefault();e.stopImmediatePropagation()
@@ -299,38 +333,42 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
   o.addEventListener('pointerdown',e=>{e.preventDefault();onSkip()})
   addEventListener('keydown',key,true)
   overlay=o
+  onToggle?.(true)
   return {o,remove(after,ms){
    removeEventListener('keydown',key,true)
    o.classList.add('out')
-   setTimeout(()=>{o.remove();if(overlay===o)overlay=null;after?.()},ms)
+   setTimeout(()=>{o.remove();if(overlay===o)overlay=null;onToggle?.(false);after?.()},ms)
   }}
  }
 
  // ── 날짜 카드: 약 2.6초. 장 제목 카드보다 작고 빠르게 ──
- function dayCard(day,dateStr,onDone){
+ // 글은 s-demo-text.md 2.1절: `DAY {day} · 2314.{mm}.{dd}`, 작은 줄(선택) `{time} · 산소 여유량 {o2}% · 탱크 {water} L`
+ // info={time?, o2, water} — o2·water가 있을 때만 작은 줄을 보인다
+ function dayCard(day,dateStr,onDone,info){
   tasks.close()
   const date=dateStr||dateFor(day)
   let ended=false,timer=0
   const end=()=>{if(ended)return;ended=true;clearTimeout(timer);c.remove(onDone,380)}
+  const sub=info&&info.o2!=null&&info.water!=null?'<small class="hs-dc-sub">'+esc((info.time||'06:00')+' · 산소 여유량 '+Math.round(info.o2)+'% · 탱크 '+num(info.water)+' L')+'</small>':''
   const c=cover('hs-daycard',
-   '<div class="hs-dc-in"><small class="hs-dc-tag">BUNKER 07　/　WAKE CYCLE</small>'+
+   '<div class="hs-dc-in"><small class="hs-dc-tag">WAKE　/　07</small>'+
    '<h2><span>DAY</span><b>'+pad(day)+'</b></h2><i class="hs-dc-rule"></i>'+
-   '<p>'+esc(date)+' · 벙커 07</p></div><small class="hs-skip">클릭하여 건너뛰기</small>',{onSkip:end})
+   '<p>'+esc(date)+'</p>'+sub+'</div><small class="hs-skip">클릭하여 건너뛰기</small>',{onSkip:end})
+  c.o.setAttribute('aria-label','DAY '+pad(day)+' · '+date)
   tick('day')
   timer=setTimeout(end,2600)
   return end
  }
 
- // ── 하루 정산: 데모 끝 화면 같은 타자 기록, 5초 안팎 ──
+ // ── 하루 정산: 데모 끝 화면 같은 타자 기록 5줄 + 커서 `_`, 5초 안팎 ──
+ // report는 sim/clock.js sleep()의 결과 그대로(day = 깨어난 날). 줄 글은 settlementLines 참고
  function settlement(report,onDone){
   tasks.close()
   const lines=settlementLines(report||{})
-  const day=report?.day|0
   const c=cover('hs-settle',
-   '<div class="hs-st-in"><small class="hs-st-head">BUNKER 07 ─ 동면 캡슐 07 ─ 하루 정산</small>'+
-   '<h2>'+dayTag(day)+'<em>기록 마감</em></h2>'+
+   '<div class="hs-st-in">'+
    '<ol class="hs-st-log">'+lines.map(l=>'<li class="'+(l.tone||'')+'"><span class="hs-tv"></span><span class="hs-th">'+esc(l.t)+'</span></li>').join('')+'</ol>'+
-   '<div class="hs-st-foot"><i class="hs-cur"></i><small>클릭 · 아무 키 건너뛰기</small></div></div>',{onSkip:skip})
+   '<div class="hs-st-foot"><em class="hs-cur">_</em><small>클릭 · 아무 키 건너뛰기</small></div></div>',{onSkip:skip})
   const rows=[...c.o.querySelectorAll('.hs-st-log li')].map((li,i)=>({li,t:lines[i].t,a:li.querySelector('.hs-tv'),b:li.querySelector('.hs-th'),k:0}))
   const CPS=62,PAUSE=.24
   let qi=0,acc=-.35,last=0,raf=0,done=false,ended=false,hold=0

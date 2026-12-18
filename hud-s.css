@@ -39,6 +39,9 @@ body.hs-on #stats,body.hs-on #mission{display:none}
 .hs-chips b.warn{color:#ffb39b;background:#e8694a18;border-left-color:var(--warn)}
 .hs-chips b.warn i{background:var(--warn);box-shadow:0 0 6px var(--warn)}
 .hs-chips b.hunger{color:var(--ink)}
+/* 폭풍 예보: 아직 옅게 */
+.hs-chips b.faint{color:var(--amb-dim);background:#eaa94c0a;border-left-color:#eaa94c66}
+.hs-chips b.faint i{background:var(--amb-dim);box-shadow:none;animation-duration:2.4s}
 
 /* ── 오른쪽 위: 자원 다섯 칸 ── */
 #hud .hs-res{right:calc(3% + 64px);top:4%;display:flex;padding:0}
@@ -115,8 +118,8 @@ body.hs-on #stats,body.hs-on #mission{display:none}
 .hs-tk-item.sel .hs-tk-t em{color:var(--amb)}
 .hs-tk-item.warn .hs-tk-t{color:#ffc2ae}
 .hs-tk-item.warn>b{color:var(--warn)}
-.hs-tk-empty{display:block;padding:14px 10px;font:600 15px/1.6 'Apple SD Gothic Neo',var(--mono);color:var(--ink)}
-.hs-tk-empty small{display:block;margin-top:2px;font:500 12.5px 'Apple SD Gothic Neo',var(--mono);color:var(--mute)}
+.hs-tk-empty{display:block;padding:14px 10px 14px 50px}
+.hs-tk-empty .hs-tk-t{color:var(--ink)}
 .hs-tk footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding-top:10px;border-top:1px solid #eaa94c22;font:600 11.5px 'Apple SD Gothic Neo',var(--mono);color:var(--mute)}
 .hs-tk-mode{color:var(--amb-dim);letter-spacing:.5px}
 
@@ -137,6 +140,7 @@ body.hs-on #stats,body.hs-on #mission{display:none}
 .hs-daycard h2 b{font:700 clamp(64px,8vw,104px)/.9 var(--cond);letter-spacing:-.01em;color:transparent;-webkit-text-stroke:1.4px var(--amb-hi);text-shadow:0 0 26px #eaa94c40}
 .hs-dc-rule{display:block;width:0;height:1px;margin:18px auto 16px;background:var(--amb);box-shadow:0 0 10px var(--amb);animation:hs-dc-rule 2.6s both}
 .hs-daycard p{display:block;font:600 13px var(--mono);letter-spacing:3px;color:var(--ink);animation:hs-dc-c 2.6s both}
+.hs-dc-sub{display:block;margin-top:10px;font:500 11.5px 'Apple SD Gothic Neo',var(--mono);letter-spacing:1px;color:var(--mute);animation:hs-dc-c 2.6s both}
 @keyframes hs-dc-a{0%{opacity:0;letter-spacing:16px}22%{opacity:1;letter-spacing:8px}84%{opacity:1}100%{opacity:0}}
 @keyframes hs-dc-b{0%,8%{opacity:0;filter:blur(6px);translate:0 5px}30%{opacity:1;filter:none;translate:0 0}84%{opacity:1}100%{opacity:0}}
 @keyframes hs-dc-rule{0%,12%{width:0}38%{width:min(300px,50vw)}84%{opacity:1}100%{opacity:0;width:min(300px,50vw)}}
@@ -146,10 +150,10 @@ body.hs-on #stats,body.hs-on #mission{display:none}
 .hs-settle{z-index:44;background:radial-gradient(ellipse at 50% 42%,#17120b,#060504 75%);animation:hs-fade-in .3s both}
 .hs-st-in{position:relative;width:min(600px,88vw);padding:30px 36px 24px;box-sizing:border-box;background:var(--brk),#0e0c09f0;box-shadow:0 0 0 1px var(--hair),0 30px 80px #000c;animation:hs-st-on .6s cubic-bezier(.2,.8,.2,1) both}
 @keyframes hs-st-on{0%{clip-path:inset(49.5% 0 49.5% 0);filter:brightness(3)}40%{clip-path:inset(0 0 0 0);filter:brightness(1.6)}100%{filter:none}}
-.hs-st-head{display:block;font:600 11px var(--mono);letter-spacing:3px;color:var(--amb-dim)}
-.hs-settle h2{display:flex;align-items:baseline;gap:14px;margin:12px 0 4px;padding-bottom:12px;border-bottom:1px dashed #eaa94c33;font:700 34px/1 var(--cond);letter-spacing:.04em;color:var(--amb-hi);text-shadow:0 0 16px #eaa94c44}
-.hs-settle h2 em{font:600 14px 'Apple SD Gothic Neo',var(--mono);letter-spacing:1px;color:var(--amb-dim);text-shadow:none}
-.hs-st-log{display:block;margin:14px 0 6px;padding:0;list-style:none;min-height:9em}
+.hs-st-log{display:block;margin:0 0 6px;padding:0;list-style:none;min-height:10.5em}
+/* 머리 줄: LOG　/　07　DAY 03 마감 · 2314.04.19 */
+.hs-st-log li.head{padding-left:0;margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed #eaa94c33;font-weight:700;letter-spacing:1.5px;color:var(--amb-hi);text-shadow:0 0 10px #eaa94c66}
+.hs-st-log li.head:before{content:none}
 .hs-st-log li{display:block;position:relative;padding-left:20px;font:13.5px/1.95 var(--mono);font-family:var(--mono),'Apple SD Gothic Neo';color:var(--amb);text-shadow:0 0 8px #eaa94c55;white-space:pre-wrap}
 .hs-st-log li:before{content:">";position:absolute;left:0;color:var(--amb-dim);opacity:0}
 .hs-st-log li.now:before,.hs-st-log li.done:before{opacity:1}
@@ -159,7 +163,7 @@ body.hs-on #stats,body.hs-on #mission{display:none}
 .hs-st-log li.life{color:#b6e29a;text-shadow:0 0 8px #93d87344}
 .hs-st-log li.dim{color:var(--amb-dim);text-shadow:none}
 .hs-st-foot{display:flex;align-items:center;gap:12px;margin-top:8px}
-.hs-cur{display:block;width:.6em;height:1.05em;background:var(--amb);box-shadow:0 0 8px var(--amb);opacity:0}
+.hs-cur{display:block;padding-left:20px;font:700 15px/1 var(--mono);color:var(--amb);text-shadow:0 0 8px var(--amb);opacity:0}
 .hs-settle.typed .hs-cur{opacity:1;animation:hs-blink 1s steps(1) infinite}
 .hs-st-foot small{margin-left:auto}
 
