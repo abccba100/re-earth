@@ -16,6 +16,13 @@ import {createValve,valveActive} from './valve.js'
 import {nutrientBoard} from './nutrient.js'
 import {createStorm} from './storm.js'
 import './timelapse.css'
+import {restore3,toChapter3,chapterOf3,startAt} from './game3.js'
+import {loadMeta,META_KEY,award as awardRule,unlock,collect,bump} from './meta.js'
+import {createMenu,applySubtitle} from './menu.js'
+import {setLook} from './controls.js'
+import {setVolume as volMain} from './audio.js'
+import {setVolume as volLamp} from './lampaudio.js'
+import {setBaseFov} from './world.js'
 const $=id=>document.getElementById(id)
 function init(){
  try{return world()}catch(error){
@@ -35,9 +42,19 @@ document.getElementById('hud').append(lookTip)
 const storage='re-earth.01'
 let s=start(),canSave=true
 // 저장은 restore2로만 읽는다(version 1도 읽고 chapter:1을 붙인다. 2장 진행이 지워지지 않게)
-try{s=restore2(localStorage.getItem(storage))}catch{canSave=false}
-// 2장인지: 1장 완료 + c2 상태가 있을 때
-const ch2=()=>chapterOf(s)===2&&!!s.c2
+try{s=restore3(localStorage.getItem(storage))}catch{canSave=false}
+// 장 번호: 3장 저장(version 3)은 2장 완료 + c3, 2장 저장은 1장 완료 + c2
+const ch2=()=>chapterOf3(s)===2&&!!s.c2
+const ch3=()=>chapterOf3(s)===3&&!!s.c3
+// ── 메타(업적·기록·설정·열린 장): 진행 저장과 따로 둔다 ──
+let meta=loadMeta((()=>{try{return localStorage.getItem(META_KEY)}catch{return null}})())
+function setMeta(m){meta=m;try{localStorage.setItem(META_KEY,JSON.stringify(m))}catch{}}
+function award(id){const r=awardRule(meta,id);if(r.isNew){setMeta(r.meta);gameMenu?.toast(id)}}
+function record(id){const r=collect(meta,id);if(r.isNew)setMeta(r.meta);return r.isNew}
+function opened(n){if(!meta.unlocked.includes(n))setMeta(unlock(meta,n))}
+function applySettings(o){setLook(o);setBaseFov(o.fov);applySubtitle(o.subtitle);volMain(o.volume);volLamp(o.volume);c2a.setVolume?.(o.volume);c3?.setVolume?.(o.volume)}
+let gameMenu=null,c3=null
+
 const G=()=>ch2()?goal2(s,s.elapsed):goal(s,s.elapsed)
 const goalKey=()=>G()[0]
 let playing=false,auto=false,muted=false,keys={},last=performance.now(),clock=0,spoken=0,saveTime=0
@@ -54,9 +71,12 @@ lampEvent.onLook=p=>{if(!auto)ctl.view.tp=Math.max(ctl.view.tp,p)}
 // 곁에서 기다리기(타임랩스): 화분 앞에 앉아 시간이 흐르는 걸 지켜본다
 const plantPos=new T.Vector3(0,1.13,-3.65)
 const tl=createTimelapse({camera,scene,getPlantPos:()=>plantPos,muted:()=>muted})
+// 곁에서 기다리기 3번이면 업적
+{const tlStart=tl.start;tl.start=(...a)=>{const r=bump(meta,'wait');setMeta(r.meta);if(r.count>=3)award('patient');return tlStart(...a)}}
 function save(){try{localStorage.setItem(storage,JSON.stringify(s))}catch{canSave=false}}
 function say(text,seconds=6){$('words').textContent=text;spoken=clock+seconds}
 function label(){
+ gameMenu?.showTitleMenu()
  $('play').textContent=s.step?'이어서 하기':'탐사 시작';$('play').disabled=false
  const ep=document.querySelector('#title main small')
  if(ep)ep.innerHTML=ch2()?'ARCHIVE LOG 07-B &nbsp; ─── &nbsp; EPISODE 02 &nbsp;작은 온실':'ARCHIVE LOG 07-A &nbsp; ─── &nbsp; EPISODE 01 &nbsp;마지막 씨앗'
@@ -135,7 +155,7 @@ function journal(){
  const c=s.c2,recs=[c.zelkova&&J.j04,c.vault&&J.j03,c.log&&J.j02,'J-01 · 마지막 근무일　─　'+J.j01.replace('\n\n','\n')+'\n2314.04.17　첫 수확 기록 완료.'].filter(Boolean)
  modal('ARCHIVE　/　07','기록 보관함',recs.join('\n\n'),[['닫기']])
 }
-function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 이 브라우저에 자동 저장됩니다.':'저장 공간을 사용할 수 없습니다.',[['계속하기'],['조작법',help],['기록',journal],[muted?'음향 켜기':'음향 끄기',()=>{setMute(!muted);try{localStorage.setItem('re-mute',muted?'1':'0')}catch{}menu()}],['처음부터',reset],['타이틀',()=>{playing=false;ctl.release();storm.stop();$('title').hidden=false;$('hud').hidden=true;label()}]])}
+function menu(){modal('BUNKER　07', '일시 정지',canSave?'진행 상황이 이 브라우저에 자동 저장됩니다.':'저장 공간을 사용할 수 없습니다.',[['계속하기'],['설정',()=>gameMenu.settings()],['조작법',help],['기록',journal],[muted?'음향 켜기':'음향 끄기',()=>{setMute(!muted);try{localStorage.setItem('re-mute',muted?'1':'0')}catch{}menu()}],['처음부터',reset],['타이틀',()=>{playing=false;ctl.release();storm.stop();c3?.stop();$('title').hidden=false;$('hud').hidden=true;label()}]])}
 $('boot').onclick=()=>$('boot').hidden=true;$('play').onclick=launch;$('pause').onclick=menu;$('help').onclick=help
 const target=()=>(ch2()?points2:points)[goalKey()]
 const distance=()=>Math.hypot(target()[0]-camera.position.x,target()[2]-camera.position.z)
@@ -197,6 +217,9 @@ function perform(solved=false){
  const line=act(s,key,s.elapsed)
  if(line){
  focus.poke(key)
+ if(flag==='power')award('fuse')
+ if(flag==='harvest'){award('first_harvest');record('j01')}
+ if(flag==='done'){award('ch1');opened(2)}
  hoverItem=tools[s.step-1]
  const reward={seeds:'종자 3알 회수',soil:'배양토 충전',seed:'파종 완료',can:'정수 완료',water:'수분 공급 완료',fuse:'예비 퓨즈 획득',power:'재배등 가동',harvest:'토마토 1개 · 종자 2알',left:'파종 완료',right:'파종 완료'}[flag]
  if(reward){
@@ -226,16 +249,17 @@ function nextChapter(){
  const n=toChapter2(s)
  if(!n)return
  s=n;reset2();prevBean=0;save();itemStamp=-1;auto=false;tl.stop(clock)
- placeCh2();sound('start')
- say(LINE_IN,9)
+ playing=false;$('hud').hidden=true
+ gameMenu.titleCard(2,()=>launch())
 }
 
 // ───────────────────────── 2장 「작은 온실 — 물길」 ─────────────────────────
 // 밸브 조작 모드: game2.valveTick 규칙을 valve.js 화면에 끼운다(급하게 돌리면 물망치, 터지면 처음부터)
 const vstate=valveStart()
+let valveBursts=0
 let back=null // 밸브에서 빠져나올 때 원래 자리로 돌아가는 연출
 const valve=createValve({camera,object3D:c2.valve.handle,setOpen:v=>c2.valve.setOpen(v),state:vstate,muted:()=>muted,
- tick:(v,{turn},dt)=>{const n=valveRule(v,turn,dt);Object.assign(v,n);return n.burst?'burst':n.ok?'done':undefined},
+ tick:(v,{turn},dt)=>{const n=valveRule(v,turn,dt);Object.assign(v,n);if(n.burst)valveBursts++;return n.burst?'burst':n.ok?'done':undefined},
  release:()=>ctl.release(),say:(t,sec)=>say(t,sec),
  onDone:()=>{const line=act2(s,'valve',s.elapsed,{ok:true});if(line)done2('valve','valve',line,1.4)},
  onExit:()=>{keys={};back={t:0,p:camera.position.clone(),q:camera.quaternion.clone(),...rest};if(s.c2?.valve)c2.valve.setOpen(null)}
@@ -288,7 +312,15 @@ function signal(again){
  c2a.morse(2)
 }
 function finish2(){
- modal('CHAPTER 02　/　COMPLETE','작은 온실','“온실 산소 여유량 '+o2(s,s.elapsed)+'%. 벙커 전체로는 1.9% 올랐습니다.\n그리고 지상에서 신호가 하나 들어오고 있어요. 점 넷, 11분마다.\n지상 거주 가능성 0.3%. 저는 그 숫자를 127년 동안 믿어 왔습니다.\n틀렸으면 좋겠네요.”',[['데모 마치기',demoEnd],['온실 둘러보기']])
+ modal('CHAPTER 02　/　COMPLETE','작은 온실','“온실 산소 여유량 '+o2(s,s.elapsed)+'%. 벙커 전체로는 1.9% 올랐습니다.\n그리고 지상에서 신호가 하나 들어오고 있어요. 점 넷, 11분마다.\n지상 거주 가능성 0.3%. 저는 그 숫자를 127년 동안 믿어 왔습니다.\n틀렸으면 좋겠네요.”',[['다음 장 · 첫 번째 나무',nextChapter3],['데모 마치기',demoEnd],['온실 둘러보기']])
+}
+// 2장 완료 → 3장: 장 제목 카드 뒤 작업실에서 시작
+function nextChapter3(){
+ const n=toChapter3(s)
+ if(!n)return
+ storm.stop();tl.stop(clock);s=n;save();itemStamp=-1;auto=false
+ playing=false;$('hud').hidden=true
+ gameMenu.titleCard(3,()=>launch())
 }
 // ── 데모 끝 화면: 벙커 단말기. 총 플레이 시간은 저장(s.playTime, 실제 초)에 누적된다 ──
 const fmtTime=sec=>{const m=Math.floor(sec/60),r=Math.floor(sec%60);return (m?m+'분 ':'')+r+'초'}
@@ -346,7 +378,10 @@ function perform2(solved){
 // 2장 행동 성공: 보상 표시, 소리, 흔들림, 대사, 저장
 function done2(flag,key,line,delay=0){
  focus.poke(key)
- const id=ITEM2[flag]
+ const rec={log:'j02',vault:'j03',zelkova:'j04'}[flag];if(rec)record(rec)
+ if(flag==='v3')award('storm_clear')
+ if(flag==='valve'&&!valveBursts)award('valve_clean')
+ if(flag==='done'){award('ch2');opened(3)}
  if(id)hoverItem=id
  const reward=REWARD2[flag]
  if(reward){
@@ -373,7 +408,7 @@ function done2(flag,key,line,delay=0){
   },700)
  }else setTimeout(()=>say(line,8),delay*1000)
  if(flag==='zelkova')tape()
- itemStamp=-1;save()
+ itemStamp=-1;save();gameMenu?.saving()
 }
 // 매 프레임 2장 규칙: 응축수, 폭풍 시작·타이머·실패. real = 이번 프레임 실제 초
 let prevBean=0
@@ -595,7 +630,7 @@ function frame(now){
  if(two)tick2frame(dt)
  else{
   const g=growth(s,s.elapsed)
-  if(prev<.12&&g>=.12){sound('sprout');say('광합성 반응 확인. 이 신호를 마지막으로 기록한 건… 127년 전입니다.')}
+  if(prev<.12&&g>=.12){sound('sprout');award('first_sprout');say('광합성 반응 확인. 이 신호를 마지막으로 기록한 건… 127년 전입니다.')}
   if(prev<1&&g===1)say('빨갛게 익었네요. 첫 열매를 수확해 주세요.')
  }
  if(clock>saveTime){saveTime=clock+2;save()}
@@ -615,4 +650,14 @@ function frame(now){
 // 모바일(터치 전용·좁은 화면): 시작 버튼 대신 데스크톱 안내만
 const mobile=matchMedia('(pointer:coarse)').matches&&!matchMedia('(any-pointer:fine)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 if(mobile){$('title').classList.add('mobile');$('mobileNote').hidden=false}
+// 타이틀 메뉴: 장 선택·설정·업적. 장 선택은 그 장 처음 상태로 저장을 바꾼다
+gameMenu=createMenu({getMeta:()=>meta,setMeta,
+ onContinue:()=>launch(),
+ onChapter:n=>{const pt=s.playTime||0;c3?.stop();storm.stop();tl.stop(clock);s=startAt(n);s.playTime=pt;reset2();save();itemStamp=-1;$('title').hidden=true;gameMenu.titleCard(n,()=>launch())},
+ onSettings:applySettings,
+ canContinue:()=>!!s.step||ch2()||ch3(),
+ continueLabel:()=>ch3()?'3장 · 첫 번째 나무':ch2()?'2장 · 작은 온실':'1장 · 마지막 씨앗'})
+applySettings(meta.settings)
+// 예전 저장으로 이미 끝낸 장은 열어 둔다
+if(ch2()||ch3()||s.done)opened(2);if(ch3()||s.c2?.done)opened(3)
 frame(last);label()

@@ -1,15 +1,17 @@
 // Synthesized in the browser. One persistent room tone; all accents are one-shots.
 let ctx, bus, air, muted = false, music, phrase = 0
 
+let vol=1
+export function setVolume(v){vol=v;if(ctx)bus.gain.setTargetAtTime(muted?0:.58*vol,ctx.currentTime,.04)}
 export function mute(value) {
   muted = value
-  if (ctx) bus.gain.setTargetAtTime(muted ? 0 : .58, ctx.currentTime, .04)
+  if (ctx) bus.gain.setTargetAtTime(muted ? 0 : .58*vol, ctx.currentTime, .04)
 }
 
 function init() {
   ctx = new AudioContext()
   bus = ctx.createGain()
-  bus.gain.value = muted ? 0 : .58
+  bus.gain.value = muted ? 0 : .58*vol
   bus.connect(ctx.destination)
   air = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const data = air.getChannelData(0)

@@ -7,13 +7,21 @@ export function shake(strength=.4){fx.trauma=Math.min(1,fx.trauma+strength)}
 export function punch(fovKick=4){fx.kick=clamp(fx.kick+fovKick,-15,15)}
 // 현재 카메라와 이동 속도(m/s), 달리기 여부를 다른 모듈이 읽을 수 있게 둔다
 export const rig={camera:null,speed:0,running:false}
+// 설정 화면 값: 마우스 감도 배율, 상하 반전, 기본 화각(0이면 카메라 처음 값), 걸음 흔들림. 기본값은 기존 동작과 같다
+const look={sens:1,invertY:false,fov:0,bob:true}
+export function setLook(o={}){
+ if(Number.isFinite(o.sens))look.sens=clamp(o.sens,.1,5)
+ if(typeof o.invertY==='boolean')look.invertY=o.invertY
+ if(Number.isFinite(o.fov))look.fov=o.fov>0?clamp(o.fov,30,110):0
+ if(typeof o.bob==='boolean')look.bob=o.bob
+}
 // 입력·이동 가감속·시점 보간·카메라 연출을 묶는다
 export function controls(canvas,{ready,grab,select,aimed,escape,step}){
  const view={yaw:0,pitch:0,ty:0,tp:0}
  let vx=0,vz=0,walked=0,amp=0,fwd0=0,lean=0,lv=0,roll=0,run=0,base=0,t=0,running=false
  let drag=null,picked=0,quiet=false,relock=false
  const locked=()=>document.pointerLockElement===canvas
- const turn=(dx,dy,k)=>{view.ty-=dx*k;view.tp=clamp(view.tp-dy*k,-1.25,1.2)}
+ const turn=(dx,dy,k)=>{k*=look.sens;view.ty-=dx*k;view.tp=clamp(view.tp-(look.invertY?-dy:dy)*k,-1.25,1.2)}
  // 가능하면 OS 가속 없는 원시 마우스 입력으로 고정하고, 안 되면 일반 고정
  function lock(){
   const plain=()=>{try{canvas.requestPointerLock?.()?.catch?.(()=>{})}catch{}}
@@ -85,13 +93,15 @@ export function controls(canvas,{ready,grab,select,aimed,escape,step}){
    lv+=((clamp(acc*.004,-.025,.025)-lean)*90-lv*9)*dt;lean+=lv*dt
    roll=damp(roll,clamp(-side/SPEED,-1,1)*ROLL,6,dt)
    fx.trauma=Math.max(0,fx.trauma-dt*1.4);fx.kick=damp(fx.kick,0,5,dt)
-   const q=fx.trauma*fx.trauma,n=i=>Math.sin(t*(31+i*7.3)+i*2.1)*Math.sin(t*(17-i*3.1))
+   // 화면 흔들림을 끄면 걸음 흔들림·기울기는 없애고 충격 흔들림은 30%만 남긴다
+   const b=look.bob?1:0,q=fx.trauma*fx.trauma*(look.bob?1:.3),n=i=>Math.sin(t*(31+i*7.3)+i*2.1)*Math.sin(t*(17-i*3.1))
    base||=camera.fov
+   const base0=look.fov||base
    run=damp(run,running?6:0,4,dt)
-   const fov=base+run+fx.kick
+   const fov=base0+run*(look.bob?1:.5)+fx.kick
    if(Math.abs(camera.fov-fov)>.01){camera.fov=fov;camera.updateProjectionMatrix()}
-   camera.position.y=1.6-.028*amp*Math.cos(ph)+.03*q*n(0)
-   camera.rotation.set(view.pitch+lean+.035*q*n(1),y+.035*q*n(2),roll+.005*amp*Math.sin(ph/2)+.05*q*n(3),'YXZ')
+   camera.position.y=1.6-.028*b*amp*Math.cos(ph)+.03*q*n(0)
+   camera.rotation.set(view.pitch+lean*b+.035*q*n(1),y+.035*q*n(2),(roll+.005*amp*Math.sin(ph/2))*b+.05*q*n(3),'YXZ')
   }
  }
 }

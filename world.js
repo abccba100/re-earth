@@ -17,6 +17,9 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js'
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js'
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js'
 import {FXAAPass} from 'three/addons/postprocessing/FXAAPass.js'
+// 설정의 시야각(기본 64)
+let baseFov=64
+export const setBaseFov=v=>{baseFov=v||64}
 export function world(){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.035,130)
  const renderer=new T.WebGLRenderer({antialias:true})
@@ -139,7 +142,7 @@ export function world(){
  dust.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  const motes=add(new T.Points(dust,new T.PointsMaterial({size:.012,color:0xffe1a1,transparent:true,opacity:.5})),0,2,0)
  function draw(s,time,title,dt,holding){
- const fov=T.MathUtils.damp(camera.fov,64-6*holding,8,dt)
+ const fov=T.MathUtils.damp(camera.fov,baseFov-6*holding,8,dt)
  if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
  const ch2=!title&&chapterOf(s)===2&&s.c2,t2=s.elapsed||0

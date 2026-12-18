@@ -3,11 +3,13 @@
 let ctx,bus,noise,muted=false,unlocked=false
 const LEVEL=.6
 for(const e of ['pointerdown','keydown'])globalThis.addEventListener?.(e,()=>{unlocked=true;if(ctx?.state==='suspended')ctx.resume().catch(()=>{})},{capture:true})
-export function setMuted(v){muted=!!v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL,ctx.currentTime,.04)}
+let vol=1
+export function setMuted(v){muted=!!v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL*vol,ctx.currentTime,.04)}
+export function setVolume(v){vol=v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL*vol,ctx.currentTime,.04)}
 function ready(){
  if(!unlocked||!globalThis.AudioContext)return false
  if(!ctx){
-  ctx=new AudioContext();bus=ctx.createGain();bus.gain.value=muted?0:LEVEL;bus.connect(ctx.destination)
+  ctx=new AudioContext();bus=ctx.createGain();bus.gain.value=muted?0:LEVEL*vol;bus.connect(ctx.destination)
   noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const d=noise.getChannelData(0);let b=0
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
