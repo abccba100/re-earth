@@ -5,11 +5,12 @@ export const SLEEP_FROM = 1080; // 18:00부터 잠들기 가능
 export const FORCE_SLEEP = 1440; // 24:00 강제 잠
 export const REAL_PER_MIN = 0.625; // 게임 1분 = 실제 0.625초
 
+// 콩·느티나무 자라는 날 4→3은 자동 플레이(sim/playthrough.test.js)로 조정: 안 그러면 끝이 9~10일차
 export const CROPS = {
   tomato: { days: 3, food: 1, seeds: 2, slots: 'workroom' },
-  bean: { days: 4, food: 2, seeds: 1, slots: 'hydro' },
+  bean: { days: 3, food: 2, seeds: 1, slots: 'hydro' },
   sunflower: { days: 6, slots: 'sunbed' },
-  zelkova: { days: 4, slots: 'nursery' },
+  zelkova: { days: 3, slots: 'nursery' },
 };
 
 // 슬롯 id 접두어 → 심을 수 있는 작물

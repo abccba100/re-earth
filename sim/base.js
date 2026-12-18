@@ -110,7 +110,9 @@ export function canUpgrade(s, kind) {
   if (kind === 'lamp' && !fits(s, lampDelta(s, to))) return fail('power.why.over');
   // 필수 수리 몫 보호: 업그레이드로 문을 못 여는 막다른 길 방지
   // 손전등 2단계는 필수 경로 자체라 검사하지 않는다
-  if (kind !== 'torch' && s.res.parts - def.parts + unpickedParts(s) < mandatoryLeft(s)) return fail('base.reserve');
+  // 첫 풋콩(C-4)을 보기 전: 생명 유지실을 열면 재배등이 꺼져 콩이 멈추므로, 되살릴 축전지 2단계 몫도 지킨다(자동 플레이로 찾은 막다른 길)
+  const batRecover = kind !== 'battery' && s.up.battery < 2 && !s.flags.c4 ? UPGRADES.battery[2].parts : 0;
+  if (kind !== 'torch' && s.res.parts - def.parts + unpickedParts(s) < mandatoryLeft(s) + batRecover) return fail('base.reserve');
   return { ok: true };
 }
 

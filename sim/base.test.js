@@ -238,6 +238,7 @@ test('알 수 없는 종류', () => {
 
 test('필수 몫 보호: 닿는 부품만 센다', () => {
   const s = newGame();
+  s.flags.c4 = true; // 축전지 회복 몫(첫 풋콩 전)은 따로 시험한다
   s.zones.collapsed = 'open'; // 무너진 통로 부품 5개만 닿는다(중앙 통로는 잔해 전)
   s.res.parts = 4;
   assert.equal(canUpgrade(s, 'cond').ok, true); // 4-2+5 = 7 >= 생명 2 + 손전등 2 + 창고 3
@@ -248,6 +249,7 @@ test('필수 몫 보호: 닿는 부품만 센다', () => {
   assert.equal(serialize(s), before);
   // 닫힌 창고의 부품 7개는 세지 않는다
   const t = newGame();
+  t.flags.c4 = true;
   t.res.parts = 6;
   assert.equal(canUpgrade(t, 'cond').why, 'base.reserve');
 });
@@ -258,6 +260,7 @@ test('필수 몫 보호: 생명 유지실·손전등을 마친 뒤에는 창고 
   for (const p of PICKUPS) if (p.parts) s.flags[p.id] = true;
   s.zones.life = 'open';
   s.up.torch = 2;
+  s.flags.c4 = true;
   s.circ = bare();
   s.res.parts = 5;
   assert.equal(canUpgrade(s, 'cond').ok, true);
@@ -291,6 +294,7 @@ const reachSeven = () => {
 
 test('필수 몫 보호(회귀): 부품 7개를 다 주운 뒤 응축수를 올리면 필수 수리가 막힌다 → 거부', () => {
   const s = reachSeven();
+  s.flags.c4 = true;
   assert.equal(s.res.parts, 7);
   // 필수: 생명 2 + 손전등 2 + 창고 3 = 7, 창고 부품은 아직 닿지 않는다
   assert.deepEqual(canUpgrade(s, 'cond'), { ok: false, why: 'base.reserve' });
@@ -319,4 +323,17 @@ test('탐욕 정책: 허용될 때마다 업그레이드해도 창고까지 열 
 test('필수 경로 자체(손전등 2단계)는 보호 검사를 받지 않는다', () => {
   const s = reachSeven();
   assert.equal(canUpgrade(s, 'torch').ok, true);
+});
+
+test('필수 몫 보호: 첫 풋콩 전에는 축전지 2단계(3개) 몫도 지킨다, 본 뒤에는 풀린다', () => {
+  // 생명 유지실을 열면 재배등이 꺼져 콩이 멈춘다 → 되살릴 축전지 몫이 없으면 막다른 길(자동 플레이로 발견)
+  const s = richGame(5); // 생명·창고 연 상태: 필수 몫 0
+  s.up.torch = 2;
+  for (const p of PICKUPS) if (p.parts) s.flags[p.id] = true; // 남은 부품 없음
+  assert.equal(canUpgrade(s, 'cond').ok, true); // 5-2 = 3 = 축전지 2단계 몫
+  s.res.parts = 4;
+  assert.equal(canUpgrade(s, 'cond').why, 'base.reserve');
+  assert.equal(canUpgrade(s, 'battery').ok, true); // 축전지 자체는 막지 않는다
+  s.flags.c4 = true;
+  assert.equal(canUpgrade(s, 'cond').ok, true);
 });

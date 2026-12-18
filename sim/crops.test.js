@@ -84,7 +84,7 @@ test('재배등 단계·절전 배율, 작업실 화분은 영향 없음', () =>
     return first(s).growth;
   };
   const base = mk(1, 30);
-  assert.ok(Math.abs(base - 0.25) < 1e-9);
+  assert.ok(Math.abs(base - 1 / 3) < 1e-9);
   assert.ok(Math.abs(mk(2, 30) / base - 1.3) < 1e-9);
   assert.ok(Math.abs(mk(3, 30) / base - 1.6) < 1e-9);
   assert.ok(Math.abs(mk(1, 15) / base - 0.6) < 1e-9);
@@ -149,7 +149,7 @@ test('콩 첫 수확: 식량 +2, c4 플래그, 뿌리혹이 다음 작물에 +10
   plant(s, 'hydro1', 'bean', 0);
   water(s, first(s).id, 0);
   growCrops(s, 360, 360 + DAY);
-  assert.ok(Math.abs(first(s).growth - 0.25 * 1.1) < 1e-9);
+  assert.ok(Math.abs(first(s).growth - (1 / 3) * 1.1) < 1e-9);
 });
 
 test('토마토 수확: 식량 +1, 씨앗 +2', () => {
@@ -203,7 +203,7 @@ test('느티나무: 생명 유지실이 열려야 하고 물 0.5 L', () => {
   assert.equal(s.res.water, w - 0.5);
   s.up.lamp = 3; s.circ.lamps = 0; // 육묘 상자는 재배등 영향 없음
   growCrops(s, 360, 360 + DAY);
-  assert.ok(Math.abs(first(s).growth - 0.25) < 1e-9);
+  assert.ok(Math.abs(first(s).growth - 1 / 3) < 1e-9);
 });
 
 test('냉동고(a): 식량 줄이 막히면 토마토 2, 해바라기 씨앗·작물은 막지 않는다', () => {
