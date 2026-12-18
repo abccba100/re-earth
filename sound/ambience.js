@@ -8,6 +8,7 @@
 import * as E from './engine.js'
 import {noiseLoop,noise,biquad,gainNode,mulberry32} from './noise.js'
 import {createReverb} from './reverb.js'
+import {bank as sampleBank,preload} from './samples.js'
 
 export const NIGHT_DB=-4
 export const ZONE_FADE_S=2.5
@@ -16,13 +17,13 @@ export const ZONE_LAYERS={
  workroom:  [['hum',-31,{hz:50}],['duct',-35,{hz:420}],['drip',-27],['ticks',-33]],
  greenhouse:[['hum',-36,{hz:45}],['glass',-34],['rustle',-37],['drip',-30]],
  corridor:  [['hum',-32,{hz:42}],['duct',-32,{hz:300}],['groan',-29],['ticks',-34]],
- cryo:      [['cold',-31],['groan',-31],['drip',-29]],
- life:      [['fan',-29],['hum',-31,{hz:55}],['ticks',-35]],
- collapsed: [['duct',-36,{hz:240}],['settle',-31],['drip',-31]],
- storage:   [['hum',-35,{hz:38}],['settle',-33],['groan',-32]],
+ cryo:      [['cold',-31],['groan',-31],['drip',-29],['gurgle',-40]],
+ life:      [['fan',-29],['hum',-31,{hz:55}],['ticks',-35],['fluoro',-41]],
+ collapsed: [['duct',-36,{hz:240}],['settle',-31],['drip',-31],['gurgle',-42]],
+ storage:   [['hum',-35,{hz:38}],['settle',-33],['groan',-32],['gurgle',-39]],
  airlock:   [['duct',-33,{hz:180,gusty:true}],['groan',-31],['ticks',-35]],
 }
-export const LAYER_KINDS=['hum','duct','drip','ticks','glass','rustle','groan','cold','fan','settle']
+export const LAYER_KINDS=['hum','duct','drip','ticks','glass','rustle','groan','cold','fan','settle','gurgle','fluoro']
 // 폭풍이 들리는 정도(바깥과 얼마나 가까운가). 0.5 아래는 벽 너머처럼 저역만.
 export const STORM_EXPOSURE={greenhouse:1,airlock:.6,workroom:.3,corridor:.2,collapsed:.25,storage:.12,cryo:.1,life:.12}
 export const STORM_DB=-22
@@ -91,11 +92,24 @@ function makeLayer(ctx,kind,db,opt,io,rng){
   })
  }else if(kind==='drip'){
   // 응축수 한 방울: 짧은 높이 떨어짐 + 잔향 넉넉히. 가끔 두 방울 잇달아.
+  // 녹음 방울이 불러와져 있으면 그것을, 아니면 합성을 낸다(응축수 떨어지는 자리·간격은 같다)
+  const dripSample=(t,peak)=>{
+   const b=io.samples?.buffer('drip',rng);if(!b)return false
+   const s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=R(.94,1.06)
+   const g=gainNode(ctx,peak*dbToGain(R(-8,-3)))
+   s.connect(g).connect(out);g.connect(send(.5));s.start(t)
+   return true
+  }
   every(R(.8,4),()=>R(2.5,9),t=>{
    const hz=R(950,1500)
-   tone(t,{hz,to:hz*R(.55,.7),len:.045,peak:1,a:.001,rev:.9})
-   grain(t,{hz:hz*2.2,q:3,len:.012,peak:.25,rev:.5})
-   if(rng()<.2){const h2=hz*R(.9,1.05);tone(t+R(.35,.9),{hz:h2,to:h2*.6,len:.04,peak:.6,a:.001,rev:.9})}
+   if(!dripSample(t,1)){
+    tone(t,{hz,to:hz*R(.55,.7),len:.045,peak:1,a:.001,rev:.9})
+    grain(t,{hz:hz*2.2,q:3,len:.012,peak:.25,rev:.5})
+   }
+   if(rng()<.2){
+    const dt=R(.35,.9)
+    if(!dripSample(t+dt,.6)){const h2=hz*R(.9,1.05);tone(t+dt,{hz:h2,to:h2*.6,len:.04,peak:.6,a:.001,rev:.9})}
+   }
   })
  }else if(kind==='ticks'){
   // 먼 배관이 식으며 내는 틱: 좁은 대역 딸깍 1~3번, 저역 통과로 멀게
@@ -153,6 +167,25 @@ function makeLayer(ctx,kind,db,opt,io,rng){
    for(let i=0;i<n;i++){grain(tt,{kind:'brown',type:'lowpass',hz:R(700,1600),q:.7,len:R(.02,.07),peak:R(.3,1),rev:.5});tt+=R(.02,.15)}
   })
  }
+ else if(kind==='gurgle'||kind==='fluoro'){
+  // 녹음 반복음: 불러와지는 대로 이어 붙여 돌린다(합성 층은 그대로 아래에 깔려 있다).
+  //  gurgle 배관 꾸르륵: 벽 너머처럼 저역만, fluoro 형광등: 아주 작게 + 고역을 눕힘
+  const lp=biquad(ctx,'lowpass',kind==='gurgle'?650:5200,.5),amp=gainNode(ctx,1);lp.connect(amp).connect(out)
+  if(kind==='gurgle')amp.connect(send(.4))
+  let src=null
+  const tryStart=t=>{
+   if(src)return
+   const b=io.samples?.buffer(kind,rng);if(!b)return
+   src=ctx.createBufferSource();src.buffer=b;src.loop=true
+   amp.gain.setValueAtTime(0,t);amp.gain.setTargetAtTime(1,t,1.2)
+   src.connect(lp);src.start(t,R(0,b.duration));srcs.push(src)
+  }
+  every(.2,()=>1.5,t=>{
+   tryStart(t)
+   // 꾸르륵은 크기가 천천히 오르내려 되풀이가 들리지 않게
+   if(kind==='gurgle'&&src)amp.gain.setTargetAtTime(dbToGain(R(-8,0)),t+2,R(2,5))
+  })
+ }
  function tick(until){
   for(const j of jobs)while(j.at<until){j.fn(Math.max(j.at,ctx.currentTime));j.at+=j.next()}
  }
@@ -188,7 +221,7 @@ function makeStorm(ctx,dest,rng){
 }
 
 // 환경음 한 벌. dest는 출력(엔진의 환경 버스 또는 오프라인 문맥의 destination).
-export function createAmbience(ctx,dest,{rng=Math.random,seed}={}){
+export function createAmbience(ctx,dest,{rng=Math.random,seed,samples=null}={}){
  if(seed!=null)rng=mulberry32(seed)
  const master=gainNode(ctx,1);master.connect(dest)
  const rev=createReverb(ctx,master,{seed:23})
@@ -206,7 +239,7 @@ export function createAmbience(ctx,dest,{rng=Math.random,seed}={}){
   }
   const g=gainNode(ctx,first?1:0);g.connect(master)
   if(!first)g.gain.setTargetAtTime(1,t,sec/4)
-  const io={dest:g,rev:rev.input}
+  const io={dest:g,rev:rev.input,samples}
   group={g,layers:ZONE_LAYERS[z].map(([k,db,o])=>makeLayer(ctx,k,db,o||{},io,rng))}
   storm?.set(stormLevel,zone,sec)
   schedule(4)
@@ -243,7 +276,8 @@ let inst=null,ictx=null
 function live(){
  if(!E.ready())return null
  const ctx=E.context()
- if(ictx!==ctx){ictx=ctx;inst=createAmbience(ctx,E.bus('amb'));inst.start()}
+ if(ictx!==ctx){ictx=ctx;inst=createAmbience(ctx,E.bus('amb'),{samples:sampleBank});inst.start()
+  preload(['drip','gurgle','fluoro'])}
  return inst
 }
 function sync(){

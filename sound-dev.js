@@ -5,6 +5,7 @@ import * as S from './sound/index.js'
 import {createAmbience} from './sound/ambience.js'
 import {stepParams,stepSynth,stepInterval} from './sound/footsteps.js'
 import {createReverb} from './sound/reverb.js'
+import {playSample,SAMPLE_MAP,BASE_DB,sampleUrl,loadState} from './sound/samples.js'
 
 const ZONE_NAMES={workroom:'작업실',greenhouse:'온실',collapsed:'무너진 통로',corridor:'중앙 통로',cryo:'동면실',life:'생명 유지실',storage:'정비고 창고',airlock:'기밀문'}
 const MAT_NAMES={grate:'철판 격자',concrete:'콘크리트',wet:'젖은 바닥',soil:'흙길'}
@@ -59,6 +60,27 @@ for(const [label,at] of SPOTS){
  b.onclick=()=>{S.setListener({x:0,y:1.6,z:0},{x:0,y:0,z:-1});S.play(knock,{at,key:'knock',gain:.8})}
  $('spots').append(b)
 }
+// ── 녹음 조각: 이름마다 한 줄. 이름 단추 = 게임과 같은 playSample, 숫자 단추 = 그 파일 하나 ──
+const fileBufs=new Map()
+async function playFile(file){
+ if(!S.ready())return
+ const ctx=S.context()
+ if(!fileBufs.has(file))fileBufs.set(file,fetch(sampleUrl(file)).then(r=>r.arrayBuffer()).then(ab=>ctx.decodeAudioData(ab)))
+ const buf=await fileBufs.get(file)
+ S.play(buf,{bus:'sfx',gain:.5,pitchVar:0,gainVar:0,key:'dev-'+file})
+}
+for(const [name,files] of Object.entries(SAMPLE_MAP)){
+ const row=document.createElement('div');row.className='row';row.style.marginBottom='6px'
+ const b=document.createElement('button');b.className='ghost';b.textContent=name;b.dataset.sample=name
+ b.onclick=()=>{playSample(name,{fallback:()=>{console.warn('아직 안 불러옴',name);return null}});setTimeout(show,50)}
+ row.append(b)
+ files.forEach((f,i)=>{
+  const c=document.createElement('button');c.className='ghost';c.textContent=String(i+1);c.title=f;c.dataset.file=f
+  c.onclick=()=>playFile(f).catch(e=>console.error('녹음 재생 실패',f,e))
+  row.append(c)
+ })
+ $('samples').append(row)
+}
 // 처음 누를 때 구역을 걸어 둔다(소리가 풀리면 환경음이 시작됨)
 S.setZone(st.zone)
 addEventListener('pointerdown',()=>setTimeout(show,50))
@@ -66,19 +88,40 @@ show()
 
 // ── 검사용: 오프라인 녹음 ──
 // kind 'zone'(구역 환경음), 'steps'(재질별 발소리 여덟 걸음). WAV(16비트) base64와 최고점·평균 크기(dBFS)를 돌려준다.
-async function render({kind='zone',zone='workroom',seconds=6,night=false,storm=0,material='concrete',run=false,hungry=false,seed=1,sampleRate=48000}={}){
+// 오프라인 문맥에서 쓸 녹음 변형을 미리 해독한다
+async function offlineBank(ctx,names){
+ const map={}
+ for(const n of names)map[n]=await Promise.all(SAMPLE_MAP[n].map(async f=>ctx.decodeAudioData(await (await fetch(sampleUrl(f))).arrayBuffer())))
+ return {map,buffer:(n,rng=Math.random)=>{const a=map[n];return a?a[Math.floor(rng()*a.length)]:null}}
+}
+const dbg=db=>10**(db/20)
+// kind: 'zone' 환경음(samples:true면 녹음 방울·꾸르륵·형광등), 'steps' 발소리(samples:true면 녹음), 'door' 문 열기 한 번
+async function render({kind='zone',zone='workroom',seconds=6,night=false,storm=0,material='concrete',run=false,hungry=false,seed=1,sampleRate=48000,samples=false}={}){
  const ctx=new OfflineAudioContext(2,Math.ceil(seconds*sampleRate),sampleRate)
- if(kind==='zone'){
-  const a=createAmbience(ctx,ctx.destination,{seed})
+ if(kind==='door'){
+  const rev=createReverb(ctx,ctx.destination);rev.setZone(zone,0)
+  const bank=await offlineBank(ctx,['door.open'])
+  const s=ctx.createBufferSource();s.buffer=bank.map['door.open'][0]
+  const g=ctx.createGain();g.gain.value=dbg(BASE_DB['door.open']);const send=ctx.createGain();send.gain.value=.4
+  s.connect(g).connect(ctx.destination);g.connect(send).connect(rev.input);s.start(.3)
+ }else if(kind==='zone'){
+  const bank=samples?await offlineBank(ctx,['drip','gurgle','fluoro']):null
+  const a=createAmbience(ctx,ctx.destination,{seed,samples:bank})
   a.setZone(zone);a.setNight(night);if(storm)a.setStorm(storm)
   a.schedule(seconds+1)
  }else{
   const rev=createReverb(ctx,ctx.destination);rev.setZone(zone,0)
   const dry=ctx.createGain();dry.gain.value=.6;dry.connect(ctx.destination)
+  const bank=samples?await offlineBank(ctx,['step.'+(material==='soil'?'concrete':material)]):null
   let t=.2
   for(let i=0;t<seconds-1;i++){
    const p=stepParams({material,run,hungry});p.pan=(i%2?1:-1)*.06
-   stepSynth(p,{rev:rev.input})(ctx,dry,{t,rate:1})
+   if(bank){
+    const nm='step.'+(material==='soil'?'concrete':material)
+    const s=ctx.createBufferSource();s.buffer=bank.buffer(nm);s.playbackRate.value=.96+Math.random()*.08
+    const g=ctx.createGain();g.gain.value=dbg(BASE_DB[nm])*p.gain;const sd=ctx.createGain();sd.gain.value=p.rev*.5
+    s.connect(g).connect(dry);g.connect(sd).connect(rev.input);s.start(t)
+   }else stepSynth(p,{rev:rev.input})(ctx,dry,{t,rate:1})
    t+=stepInterval({run,hungry})
   }
  }
@@ -100,4 +143,4 @@ function toWav(chs,sr){
  for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768))
  return btoa(s)
 }
-window.__soundDev={render,state:()=>({...st,walking:!!st.walking,ctx:S.context()?.state||null})}
+window.__soundDev={render,samples:loadState,state:()=>({...st,walking:!!st.walking,ctx:S.context()?.state||null})}

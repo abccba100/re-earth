@@ -9,6 +9,7 @@
 import * as E from './engine.js'
 import {noise,biquad,gainNode} from './noise.js'
 import {getReverb} from './space.js'
+import {playSample,isLoaded} from './samples.js'
 
 export const WALK_S=.52
 export const RUN_S=.34
@@ -107,6 +108,8 @@ export function stepSynth(p,{rev=null}={}){
 
 // ── 게임에서 쓰는 쪽 ──
 let foot=0
+// 한 걸음 크기(배율) → dB
+const gainDbOf=g=>20*Math.log10(Math.max(1e-3,g))
 export const footsteps={
  // 한 걸음 디디기. 좌우 발이 번갈아 아주 조금 다른 쪽에서 들린다.
  step(opts={}){
@@ -114,7 +117,21 @@ export const footsteps={
   p.pan=(foot++%2?1:-1)*.06
   if(!E.ready())return null
   const rev=getReverb()?.input||null
-  return E.play(stepSynth(p,{rev}),{bus:'sfx',key:'footstep',maxVoices:3,pitchVar:0,gainVar:0,gain:.6})
+  const synth=()=>E.play(stepSynth(p,{rev}),{bus:'sfx',key:'footstep',maxVoices:3,pitchVar:0,gainVar:0,gain:.6})
+  // 녹음 발소리: 철판·콘크리트·물은 그대로, 흙은 콘크리트를 −8 dB로 낮추고 저역만 남긴 뒤 합성 사각임을 얹는다.
+  const m=p.material,soil=m==='soil'
+  const name='step.'+(soil?'concrete':m)
+  const g=gainDbOf(p.gain)+(soil?-8:0)
+  const sample=()=>playSample(name,{gainDb:g,rate:opts.run?1.06:opts.hungry?.94:1,lowpassHz:soil?1800:undefined,
+   key:'footstep',maxVoices:3,delay:p.delay,revNode:rev,rev:p.rev*.5,fallback:synth})
+  if(soil&&isLoaded('step.concrete')){
+   // 사각임(알갱이)만: 뒤꿈치 쿵·고무창은 녹음이 맡는다
+   const grit={...p,thumpPeak:0,solePeak:0,ring:[],drag:null,gain:p.gain*.7}
+   const r=sample()
+   E.play(stepSynth(grit,{rev}),{bus:'sfx',key:'footstep-grit',maxVoices:3,pitchVar:0,gainVar:0,gain:.6})
+   return r
+  }
+  return sample()
  },
  interval:stepInterval,
 }
