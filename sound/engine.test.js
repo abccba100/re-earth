@@ -1,7 +1,7 @@
 // 소리 엔진의 섞기 규칙(순수 함수)만 시험한다. 노드에는 WebAudio가 없으므로 엔진 본체는 브라우저에서 확인.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BUSES,dbToGain,gainToDb,duckGain,vary,pickSteal,pruneVoices,volumesFrom,MUFFLE_HZ,OPEN_HZ} from './engine.js'
+import {BUSES,dbToGain,gainToDb,duckGain,vary,pickSteals,pruneVoices,volumesFrom,MUFFLE_HZ,OPEN_HZ,LIMITER_TRIM} from './engine.js'
 
 const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,a+' ≠ '+b)
 
@@ -57,15 +57,27 @@ test('변주: 기본값과 경계',()=>{
 })
 
 test('동시 발음 제한: 자리가 있으면 뺏지 않는다',()=>{
- assert.equal(pickSteal([],4),-1)
- assert.equal(pickSteal([{t:1},{t:2},{t:3}],4),-1)
+ assert.deepEqual(pickSteals([],4),[])
+ assert.deepEqual(pickSteals([{t:1},{t:2},{t:3}],4),[])
 })
 
 test('동시 발음 제한: 꽉 차면 가장 오래된 소리를 뺏는다',()=>{
- assert.equal(pickSteal([{t:3},{t:1},{t:2},{t:4}],4),1)
- assert.equal(pickSteal([{t:5}],1),0)
+ assert.deepEqual(pickSteals([{t:3},{t:1},{t:2},{t:4}],4),[1])
+ assert.deepEqual(pickSteals([{t:5}],1),[0])
  // 제한이 0 이하이거나 없으면 1로 본다
- assert.equal(pickSteal([{t:5},{t:2}],0),1)
+ assert.deepEqual(pickSteals([{t:5},{t:2}],0),[1,0])
+})
+
+test('동시 발음 제한: 제한이 줄었으면 제한 아래로 내려갈 때까지 오래된 것부터',()=>{
+ // 6개가 울리는데 제한 2 → 새 소리 자리까지 5개를 끊는다
+ const v=[{t:6},{t:1},{t:5},{t:2},{t:4},{t:3}]
+ assert.deepEqual(pickSteals(v,2),[1,3,5,4,2])
+ // 같은 시각이면 앞 번호부터
+ assert.deepEqual(pickSteals([{t:1},{t:1},{t:1}],2),[0,1])
+})
+
+test('리미터 보정: +1.71 dB 보정 이득을 되돌린다',()=>{
+ near(gainToDb(LIMITER_TRIM),-1.71,.01)
 })
 
 test('끝난 소리는 목록에서 빠진다',()=>{

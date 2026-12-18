@@ -26,14 +26,16 @@ export function vary({gain=1,pitchVar=.06,gainVar=.1}={},rng=Math.random){
  return {rate:Math.max(.25,1+p*pitchVar),gain:Math.max(0,gain*(1+g*gainVar))}
 }
 
-// 같은 소리가 꽉 찼으면 가장 오래된 것의 번호, 자리가 있으면 -1.
-export function pickSteal(voices,maxVoices=4){
- const max=Math.max(1,maxVoices|0)
- if(voices.length<max)return -1
- let k=0
- for(let i=1;i<voices.length;i++)if(voices[i].t<voices[k].t)k=i
- return k
+// 새 소리 하나가 들어갈 자리를 만들려면 끊어야 할 소리 번호들(오래된 것부터).
+// 제한이 줄었으면 제한 아래로 내려갈 때까지 여러 개를 고른다. 자리가 있으면 빈 배열.
+export function pickSteals(voices,maxVoices=4){
+ const max=Math.max(1,maxVoices|0),n=voices.length-max+1
+ if(n<=0)return []
+ return voices.map((v,i)=>i).sort((a,b)=>voices[a].t-voices[b].t||a-b).slice(0,n)
 }
+// 리미터(DynamicsCompressor)가 문턱 아래에서 자동으로 더하는 보정 이득(+1.71 dB, 크롬 실측)을 되돌리는 값.
+// −12 dBFS 사인으로 재서 보정 후 0.00 dB, 0 dBFS 입력 봉우리 −2.74 dBFS, +6 dBFS 입력 −2.34 dBFS.
+export const LIMITER_TRIM=.8214
 // now 시각에 이미 끝난 소리를 뺀 새 목록
 export const pruneVoices=(voices,now)=>voices.filter(v=>v.end>now)
 
@@ -45,9 +47,11 @@ export function volumesFrom(s){
 
 // ── 엔진 본체(브라우저 전용) ──
 let ctx=null,master=null,limiter=null,unlocked=false,muted=false,spatial=null
+// 문맥이 생기기 전에 부른 duck·muffle도 기억했다가 build()에서 건다
+let ducked={on:false,db:-6},muffled=false
 const nodes={}                       // 버스 이름 → {input,duck,filter}
 const vol={master:1,sfx:1,amb:1,music:1,ui:1,evo:1}
-const voices=new Map()               // 소리 키 → [{t,end,g,stop}]
+const voices=new Map()               // 소리 키 → [{t,end,g,stop}] (빈 목록은 지운다)
 const pending=new Set()              // 소리가 풀리면 부를 함수(계속 도는 소리 다시 켜기)
 const hasAudio=()=>!!globalThis.AudioContext
 
@@ -57,15 +61,17 @@ function build(){
  limiter=ctx.createDynamicsCompressor()
  limiter.threshold.value=-3;limiter.knee.value=0;limiter.ratio.value=20
  limiter.attack.value=.003;limiter.release.value=.25
+ const trim=ctx.createGain();trim.gain.value=LIMITER_TRIM
  master=ctx.createGain();master.gain.value=muted?0:vol.master
- master.connect(limiter).connect(ctx.destination)
+ master.connect(limiter).connect(trim).connect(ctx.destination)
  for(const name of BUSES){
   const input=ctx.createGain(),duck=ctx.createGain()
   input.gain.value=vol[name]
+  if(DUCKED.includes(name))duck.gain.value=duckGain(ducked.on,ducked.db)
   input.connect(duck)
   let filter=null
   if(MUFFLED.includes(name)){
-   filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=OPEN_HZ;filter.Q.value=0
+   filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=muffled?MUFFLE_HZ:OPEN_HZ;filter.Q.value=0
    duck.connect(filter).connect(master)
   }else duck.connect(master)
   nodes[name]={input,duck,filter}
@@ -94,10 +100,17 @@ export const now=()=>ctx?ctx.currentTime:0
 // 소리가 풀리는 순간 부를 함수. 계속 도는 소리(통로 공기 등)를 켜 둔 상태로 기다리게 할 때.
 export function onUnlock(fn){pending.add(fn);return ()=>pending.delete(fn)}
 
+// 모르는 버스 이름은 경고하고 sfx로 보낸다
+function busName(name){
+ if(BUSES.includes(name))return name
+ console.warn('소리 엔진: 모르는 버스 이름',name,'→ sfx로 보냄')
+ return 'sfx'
+}
 // 버스 입력 마디. 문맥이 없으면 null.
 export function bus(name='sfx'){
+ const n=busName(name)
  if(!ctx)return null
- return (nodes[name]||nodes.sfx).input
+ return nodes[n].input
 }
 // 모듈 전용 출력: 고정 크기(모듈 LEVEL) 마디 하나를 버스에 붙여 돌려준다.
 export function out(name='sfx',level=1){
@@ -108,7 +121,8 @@ export function out(name='sfx',level=1){
 
 // 음량: 'master' 또는 버스 이름, 0~1
 export function setVolume(name,v){
- if(!(name in vol)||typeof v!=='number'||!Number.isFinite(v))return
+ if(!(name in vol)){console.warn('소리 엔진: 모르는 음량 이름',name);return}
+ if(typeof v!=='number'||!Number.isFinite(v))return
  vol[name]=clamp01(v)
  if(!ctx)return
  if(name==='master')master.gain.setTargetAtTime(muted?0:vol.master,ctx.currentTime,.04)
@@ -128,12 +142,14 @@ export const isMuted=()=>muted
 
 // EVO가 말할 때 환경·음악을 db만큼 ms에 걸쳐 낮춘다.
 export function duck(on,{db=-6,ms=300}={}){
+ ducked={on:!!on,db}
  if(!ctx)return
  const g=duckGain(on,db),tc=Math.max(.005,ms/1000/3)
  for(const name of DUCKED)nodes[name].duck.gain.setTargetAtTime(g,ctx.currentTime,tc)
 }
 // 단말기·배전반 화면을 열면 세계 소리(환경·효과)를 저역만 남긴다.
 export function muffle(on){
+ muffled=!!on
  if(!ctx)return
  for(const name of MUFFLED)nodes[name].filter.frequency.setTargetAtTime(on?MUFFLE_HZ:OPEN_HZ,ctx.currentTime,.08)
 }
@@ -154,9 +170,10 @@ export function play(src,opts={}){
  let dest=bus(name)
  if(at&&spatial)dest=spatial(ctx,at,dest)||dest
  // 동시 발음 정리: 끝난 것 빼고, 꽉 찼으면 가장 오래된 것 끊기
- let list=pruneVoices(voices.get(key)||[],ctx.currentTime)
- const k=pickSteal(list,maxVoices)
- if(k>=0){stopVoice(list[k]);list=list.filter((_,i)=>i!==k)}
+ sweepVoices()
+ let list=voices.get(key)||[]
+ const steal=pickSteals(list,maxVoices)
+ if(steal.length){for(const i of steal)stopVoice(list[i]);list=list.filter((_,i)=>!steal.includes(i))}
  const g=ctx.createGain();g.gain.value=gain;g.connect(dest)
  let end,stop
  if(isBuffer(src)){
@@ -173,6 +190,17 @@ export function play(src,opts={}){
  list.push(v);voices.set(key,list)
  return {stop:()=>stopVoice(v)}
 }
+// 끝난 소리를 빼고, 빈 목록은 키째 지운다
+function sweepVoices(){
+ const n=ctx.currentTime
+ for(const [k,list] of voices){const left=pruneVoices(list,n).filter(v=>!v.done);if(left.length)voices.set(k,left);else voices.delete(k)}
+}
+export const voiceKeys=()=>voices.size
+// 확인용: 버스의 지금 값(음량·더킹·먹먹함 필터 Hz)
+export function busState(name){
+ const n=nodes[name];if(!n)return null
+ return {vol:n.input.gain.value,duck:n.duck.gain.value,hz:n.filter?n.filter.frequency.value:null}
+}
 function stopVoice(v){
  if(!ctx||v.done)return
  v.done=true
@@ -185,5 +213,5 @@ function stopVoice(v){
 // 지금 key로 울리고 있는 소리 개수(확인용)
 export const voiceCount=key=>ctx?pruneVoices(voices.get(key)||[],ctx.currentTime).filter(v=>!v.done).length:0
 
-export const engine={ready,isUnlocked,context,now,onUnlock,bus,out,setVolume,getVolume,applyVolumes,mute,isMuted,duck,muffle,setSpatializer,play,voiceCount}
+export const engine={ready,isUnlocked,context,now,onUnlock,bus,out,setVolume,getVolume,applyVolumes,mute,isMuted,duck,muffle,setSpatializer,play,voiceCount,voiceKeys,busState}
 export default engine

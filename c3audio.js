@@ -5,7 +5,7 @@
 // 계속 도는 소리(corridorAmbience, generatorHum, surgeAlarm)는 켜 둔 상태를 기억했다가
 // 사용자가 처음 누르거나 클릭해 소리가 풀리는 순간(엔진의 onUnlock) 시작한다.
 import * as E from './sound/engine.js'
-let ctx,bus,amb,ui,mus,noise
+let ctx,bus,ambOut,ui,mus,noise
 const LEVEL=.6
 const want={amb:false,gen:false,alarm:false}
 E.onUnlock(()=>sync())
@@ -15,7 +15,7 @@ export function setVolume(v){E.setVolume('master',v)}
 function ready(){
  if(!E.ready())return false
  if(!bus){
-  ctx=E.context();bus=E.out('sfx',LEVEL);amb=E.out('amb',LEVEL);ui=E.out('ui',LEVEL);mus=E.out('music',LEVEL)
+  ctx=E.context();bus=E.out('sfx',LEVEL);ambOut=E.out('amb',LEVEL);ui=E.out('ui',LEVEL);mus=E.out('music',LEVEL)
   noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const d=noise.getChannelData(0);let b=0
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
@@ -68,8 +68,8 @@ export function corridorAmbience(on=true){
  if(!ready())return
  const t=now()
  if(on&&!amb){
-  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=220;lp.connect(amb)
-  const a=osc('sawtooth',50,lp),b=osc('sine',100.6,amb),air=loop('lowpass',180,.5,true,amb),hiss=loop('bandpass',900,.4,false,amb)
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=220;lp.connect(ambOut)
+  const a=osc('sawtooth',50,lp),b=osc('sine',100.6,ambOut),air=loop('lowpass',180,.5,true,ambOut),hiss=loop('bandpass',900,.4,false,ambOut)
   a.g.gain.setTargetAtTime(.05,t,1.2);b.g.gain.setTargetAtTime(.018,t,1.2);air.g.gain.setTargetAtTime(.2,t,1.5);hiss.g.gain.setTargetAtTime(.008,t,1.5)
   amb={parts:[a,b,air,hiss],timers:[]}
   const drip=()=>{if(!amb)return;dripOnce();amb.timers[0]=setTimeout(drip,1800+Math.random()*4200)}
@@ -83,13 +83,13 @@ export function corridorAmbience(on=true){
 }
 function dripOnce(){
  if(!ready()||E.isMuted())return
- const t=now(),r=room(amb),f=1100+Math.random()*900,p=.02+Math.random()*.03
+ const t=now(),r=room(ambOut),f=1100+Math.random()*900,p=.02+Math.random()*.03
  tone(t,{hz:f,to:f*2.2,peak:p,a:.002,len:.06,out:r})
  tone(t+.004,{hz:f*.5,to:f*.9,peak:p*.6,a:.002,len:.05,type:'triangle',out:r})
 }
 function creakOnce(){
  if(!ready()||E.isMuted())return
- const t=now(),r=room(amb),hz=70+Math.random()*50
+ const t=now(),r=room(ambOut),hz=70+Math.random()*50
  burst(t,{peak:.05,a:.25,len:1.2,type:'bandpass',freq:260+Math.random()*200,to:160,q:6,out:r})
  tone(t,{hz,to:hz*.8,peak:.02,a:.3,len:1.1,type:'sawtooth',out:r})
 }
@@ -182,8 +182,8 @@ export function generatorHum(on=true){
  if(!ready())return
  const t=now()
  if(on&&!gen){
-  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=520;lp.connect(amb)
-  const a=osc('sawtooth',150,lp),b=osc('sine',75,amb),c=osc('triangle',301,amb),air=loop('bandpass',650,.9,false,amb)
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=520;lp.connect(ambOut)
+  const a=osc('sawtooth',150,lp),b=osc('sine',75,ambOut),c=osc('triangle',301,ambOut),air=loop('bandpass',650,.9,false,ambOut)
   const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=6.2;lg.gain.value=1.4;lfo.connect(lg).connect(a.o.frequency);lfo.start()
   a.g.gain.setTargetAtTime(.045,t,.4);b.g.gain.setTargetAtTime(.06,t,.4);c.g.gain.setTargetAtTime(.008,t,.4);air.g.gain.setTargetAtTime(.05,t,.6)
   gen={parts:[a,b,c,air],lfo}
