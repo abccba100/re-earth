@@ -57,35 +57,47 @@ export function stageOf(kind,growth){
 const signed=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1)
 const cropName=c=>CROP_NAME[typeof c==='string'?c:c?.kind]||(typeof c==='string'?c:'작물')
 
-// 하루 정산 기록 5줄(머리 1 + 본문 4). 글은 docs/story/s-demo-text.md 2.4절 그대로.
+// 하루 정산 자료: 머리 + 자원 세 줄(물·식량·산소) + 식물 한 줄(hero). 글은 docs/story/s-demo-text.md 2.4절 그대로.
 // report는 sim/clock.js sleep()의 결과 {day(깨어난 날), water, food, o2, hunger, grown:[{kind,growth}]}.
 // report.day−1이 방금 끝난 날이다. 있으면 쓰는 것: tank, cond(밤새 모인 물), o2delta, overflow(넘친 L),
 // wilted(시든 작물: 종류 배열·{kind} 배열·개수), dry(물 못 받은 포기 수), recordsRead({n,total} 또는 수, recordsTotal)
-export function settlementLines(r={}){
+export function settlementData(r={}){
  const ended=Math.max(1,(r.day|0)-1)
- const L=[{t:'LOG　/　07　'+dayTag(ended)+' 마감 · '+dateFor(ended),tone:'head'}]
- // 둘째 줄: 물
- const tank=r.tank!=null?num(r.water)+' / '+num(r.tank)+' L':num(r.water)+' L'
- L.push({t:'물　'+(r.cond!=null?'+'+num(r.cond)+' L　→　':'→　')+'탱크 '+tank+(r.overflow>0?'　· 넘침 '+num(r.overflow)+' L':'')})
- // 셋째 줄: 식량. 먹을 게 없었으면 −1 대신 0끼 그대로 + 허기
- L.push(r.hunger?{t:'식량　−0끼　→　'+num(r.food??0)+'끼　· 허기',tone:'warn'}:{t:'식량　−1끼　→　'+num(r.food??0)+'끼'})
- // 넷째 줄: 산소
+ // 물
+ const water={d:r.cond!=null?'+'+num(r.cond)+' L':'',v:r.tank!=null?num(r.water)+' / '+num(r.tank)+' L':num(r.water)+' L',note:r.overflow>0?'넘침 '+num(r.overflow)+' L':'',tone:''}
+ // 식량: 먹을 게 없었으면 −1 대신 0끼 그대로 + 허기
+ const food={d:r.hunger?'−0끼':'−1끼',v:num(r.food??0)+'끼',note:r.hunger?'허기':'',tone:r.hunger?'warn':''}
+ // 산소
  const o=Math.round(r.o2??0)
- L.push({t:'산소 여유량　'+o+'%'+(isFinite(r.o2delta)?'　('+signed(+r.o2delta)+')':''),tone:o<70?'warn':''})
- // 다섯째 줄: 하나만, 위가 먼저(시듦 → 물 못 받음 → 기록 → 성장 → 작물 없음)
+ const o2={d:isFinite(r.o2delta)?signed(+r.o2delta):'',v:o+'%',note:'',tone:o<70?'warn':''}
+ // 식물 한 줄: 하나만, 위가 먼저(시듦 → 물 못 받음 → 기록 → 성장 → 작물 없음)
  const wil=Array.isArray(r.wilted)?r.wilted:r.wilted>0?Array(r.wilted|0).fill('작물'):[]
  const recN=typeof r.recordsRead==='object'&&r.recordsRead?r.recordsRead.n:r.recordsRead
  const recT=typeof r.recordsRead==='object'&&r.recordsRead?r.recordsRead.total:r.recordsTotal
  const g=(r.grown||[]).filter(c=>c&&CROP_NAME[c.kind])
- if(wil.length)L.push({t:cropName(wil[0])+' 시듦 · 이틀째 물 없음',tone:'warn'})
- else if(r.dry>0)L.push({t:'물 못 받은 작물 '+(r.dry|0)+'포기 · 내일 못 받으면 시듦',tone:'warn'})
- else if(recN>0)L.push({t:'기록 '+(recN|0)+'건 추가'+(recT!=null?' · 보관함 '+(recT|0)+'건':'')})
+ let hero
+ if(wil.length)hero={t:cropName(wil[0])+' 시듦 · 이틀째 물 없음',tone:'warn'}
+ else if(r.dry>0)hero={t:'물 못 받은 작물 '+(r.dry|0)+'포기 · 내일 못 받으면 시듦',tone:'warn'}
+ else if(recN>0)hero={t:'기록 '+(recN|0)+'건 추가'+(recT!=null?' · 보관함 '+(recT|0)+'건':''),tone:''}
  else if(g.length){
   const best=g.reduce((a,c)=>c.growth>a.growth?c:a)
-  L.push({t:'작물 '+g.length+'포기 성장 · '+CROP_NAME[best.kind]+' '+stageOf(best.kind,best.growth),tone:'life'})
+  hero={t:'작물 '+g.length+'포기 성장 · '+CROP_NAME[best.kind]+' '+stageOf(best.kind,best.growth),tone:'life'}
  }
- else L.push({t:'작물 없음',tone:'dim'})
- return L
+ else hero={t:'작물 없음',tone:'dim'}
+ return {ended,head:'LOG　/　07　'+dayTag(ended)+' 마감 · '+dateFor(ended),water,food,o2,hero}
+}
+
+// 하루 정산 기록 5줄(머리 1 + 본문 4). settlementData를 한 줄 글로 편 것
+export function settlementLines(r={}){
+ const D=settlementData(r)
+ const {water:w,food:f,o2:o}=D
+ return [
+  {t:D.head,tone:'head'},
+  {t:'물　'+(w.d?w.d+'　→　':'→　')+'탱크 '+w.v+(w.note?'　· '+w.note:'')},
+  {t:'식량　'+f.d+'　→　'+f.v+(f.note?'　· '+f.note:''),tone:f.tone},
+  {t:'산소 여유량　'+o.v+(o.d?'　('+o.d+')':''),tone:o.tone},
+  D.hero.tone?D.hero:{t:D.hero.t}
+ ]
 }
 
 // 「할 수 있는 일」 글을 본문 · 덧말로 나눈다("온실 탱크가 비었다 — 급수 밸브")
@@ -135,11 +147,39 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
 
  let active=false,marker='picked',picked=null,lastDay=1,lastMin=360
  let overlay=null  // 지금 덮고 있는 날짜 카드·정산 화면
+
+ // 조작 안내 줄: 처음 12초는 늘 보이고, 첫 입력 8초 뒤 숨는다. 한참(25초) 입력이 없으면 6초만 다시 보인다
+ const KEYS={show:12000,learn:8000,idle:25000,again:6000}
+ let kT0=0,kFirst=0,kLast=0,kHidden=false,kHiddenAt=0,kShownAt=0,kTimer=0
+ const kWake=()=>{const n=performance.now();if(!kFirst)kFirst=n;kLast=n}
+ function keysTick(){
+  if(!keys)return
+  const n=performance.now()
+  if(!kHidden){
+   const learned=kShownAt?n-kShownAt>KEYS.again:kFirst&&n-kFirst>KEYS.learn&&n-kT0>KEYS.show
+   if(learned){kHidden=true;kHiddenAt=n;keys.classList.add('hs-idle')}
+  }else if(n-Math.max(kLast,kHiddenAt)>KEYS.idle){
+   kHidden=false;kShownAt=n;keys.classList.remove('hs-idle')
+  }
+ }
+ const kEvents=['keydown','pointerdown','mousemove']
+ function keysOn(on){
+  clearInterval(kTimer)
+  for(const t of kEvents)removeEventListener(t,kWake,true)
+  if(!keys)return
+  if(on){
+   kT0=performance.now();kFirst=kLast=kHiddenAt=kShownAt=0;kHidden=false
+   keys.classList.remove('hs-idle')
+   for(const t of kEvents)addEventListener(t,kWake,true)
+   kTimer=setInterval(keysTick,500)
+  }else keys.classList.remove('hs-idle')
+ }
  function setActive(on){
   active=!!on
   document.body.classList.toggle('hs-on',active)
   clock.hidden=res.hidden=!active
   if(keysTab)keysTab.hidden=!active
+  keysOn(active)
   if(!active){vignette(0);tasks.close()}
  }
 
@@ -147,7 +187,14 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
  function delta(k,d){
   if(!d)return
   const e=h('em','hs-d'+(d<0?' neg':''),(d>0?'+':'−')+num(Math.abs(d)))
-  cell[k].el.append(e);setTimeout(()=>e.remove(),1500)
+  cell[k].el.append(e);setTimeout(()=>e.remove(),1900)
+ }
+ // 방금 바뀐 칸: 값이 밝아지고 막대가 잠깐 나타난다(평소엔 막대 없음)
+ const chgT={}
+ function bump(k){
+  const c=cell[k].el
+  c.classList.add('chg');clearTimeout(chgT[k])
+  chgT[k]=setTimeout(()=>c.classList.remove('chg'),2600)
  }
  function setCell(k,value,unit,frac,lv,title){
   const c=cell[k]
@@ -180,16 +227,32 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
   const f=s.res?.food??0,pt=s.res?.parts??0
   setCell('food',num(f),'끼',Math.min(1,f/4),lv.food,'식량 '+num(f)+'끼')
   setCell('parts',num(pt),'개',Math.min(1,pt/6),'','부품 '+num(pt)+'개')
-  for(const k of ['water','food','parts']){
-   const v=k==='water'?w:k==='food'?f:pt,c=cell[k]
-   if(c.prev!=null&&Math.abs(v-c.prev)>1e-6)delta(k,v-c.prev)
+  for(const k of ['water','food','parts','power','o2']){
+   const v=k==='water'?w:k==='food'?f:k==='parts'?pt:k==='power'?(p?p.load:null):o,c=cell[k]
+   if(v!=null&&c.prev!=null&&Math.abs(v-c.prev)>1e-6){
+    if(k!=='power'&&k!=='o2')delta(k,v-c.prev)
+    bump(k)
+   }
    c.prev=v
   }
 
-  // 목표 한 줄: 1일차 안내 또는 고른 일. 없으면 Tab 안내
+  // 위치 표시: 안내 중엔 늘, 아니면 설정(항상/고른 것만/끄기)을 따른다
+  const pin=document.getElementById('pin')
+  let pinOn=false
+  if(pin&&'pin' in view){
+   const want=!!view.pin&&!!view.goalName&&!view.near&&(view.guide||marker==='always'||(marker==='picked'&&!!view.picked))
+   pinOn=want
+   pin.hidden=!want
+   if(want){
+    pin.style.left=view.pin.left+'%';pin.style.top=view.pin.top+'%'
+    setHTML(pin,'<i class="hs-gm">◇</i>'+esc(view.goalName)+(view.goalDist!=null?'<em>'+(+view.goalDist).toFixed(1)+' m</em>':''))
+   }
+  }
+
+  // 목표 한 줄: 1일차 안내 또는 고른 일. 없으면 Tab 안내. 거리는 월드 위치 표시가 이미 보이면 거기에만 둔다
   if(view.goalName){
-   const dist=view.goalDist!=null&&isFinite(view.goalDist)?'<em>'+(+view.goalDist).toFixed(1)+' m</em>':''
-   setHTML(el.goal,'<small>'+(view.guide?'목표':'고른 일')+'</small><span>◇　'+esc(view.goalName)+'</span>'+dist)
+   const dist=!pinOn&&view.goalDist!=null&&isFinite(view.goalDist)?'<em>'+(+view.goalDist).toFixed(1)+' m</em>':''
+   setHTML(el.goal,'<small>'+(view.guide?'목표':'고른 일')+'</small><span><i class="hs-gm">◇</i>'+esc(view.goalName)+'</span>'+dist)
    el.goal.className='hs-goal on'
   }else{
    setHTML(el.goal,'<kbd>Tab</kbd><span>할 수 있는 일</span>')
@@ -205,16 +268,6 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
   if(o<70)chips.push('<b class="'+(o<60?'warn':'')+'"><i></i>산소 부족　'+(o<60?'오늘 밤 강제 잠':'달리기 불가')+'</b>')
   setHTML(el.chips,chips.join(''))
 
-  // 위치 표시: 안내 중엔 늘, 아니면 설정(항상/고른 것만/끄기)을 따른다
-  const pin=document.getElementById('pin')
-  if(pin&&'pin' in view){
-   const want=!!view.pin&&!!view.goalName&&!view.near&&(view.guide||marker==='always'||(marker==='picked'&&!!view.picked))
-   pin.hidden=!want
-   if(want){
-    pin.style.left=view.pin.left+'%';pin.style.top=view.pin.top+'%'
-    setText(pin,'◇　'+view.goalName+(view.goalDist!=null?'　'+(+view.goalDist).toFixed(1)+' m':''))
-   }
-  }
   // 행동 버튼
   const act=document.getElementById('action')
   if(act&&view.caption!==undefined){
@@ -360,41 +413,41 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
   return end
  }
 
- // ── 하루 정산: 데모 끝 화면 같은 타자 기록 5줄 + 커서 `_`, 5초 안팎 ──
- // report는 sim/clock.js sleep()의 결과 그대로(day = 깨어난 날). 줄 글은 settlementLines 참고
+ // ── 하루 정산: 날짜 카드와 같은 결. 머리 → 식물 → 물·식량·산소 → 다음 날 순으로 차례로 나타난다(약 1.8초) ──
+ // report는 sim/clock.js sleep()의 결과 그대로(day = 깨어난 날). 자료는 settlementData 참고
+ const reducedMotion=()=>!!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)
  function settlement(report,onDone){
   tasks.close()
-  const lines=settlementLines(report||{})
+  const D=settlementData(report||{})
+  const row=(i,name,x)=>'<div class="hs-st-row'+(x.tone?' '+x.tone:'')+'" style="--i:'+i+'"><b>'+name+(x.note?'<em>'+esc(x.note)+'</em>':'')+'</b>'+
+   '<span class="hs-st-d">'+esc(x.d)+'</span><span class="hs-st-v">'+esc(x.v)+'</span></div>'
+  const [main,...rest]=D.hero.t.split(' · ')
+  const heroLabel=/^기록/.test(D.hero.t)?'기록':'식물'
   const c=cover('hs-settle',
    '<div class="hs-st-in">'+
-   '<ol class="hs-st-log">'+lines.map(l=>'<li class="'+(l.tone||'')+'"><span class="hs-tv"></span><span class="hs-th">'+esc(l.t)+'</span></li>').join('')+'</ol>'+
-   '<div class="hs-st-foot"><em class="hs-cur">_</em><small>클릭 · 아무 키 건너뛰기</small></div></div>',{onSkip:skip})
-  const rows=[...c.o.querySelectorAll('.hs-st-log li')].map((li,i)=>({li,t:lines[i].t,a:li.querySelector('.hs-tv'),b:li.querySelector('.hs-th'),k:0}))
-  const CPS=62,PAUSE=.24
-  let qi=0,acc=-.35,last=0,raf=0,done=false,ended=false,hold=0
-  function step(t){
-   const dt=last?Math.min(.1,(t-last)/1000):0;last=t;acc+=dt*CPS
-   let typed=false
-   while(acc>=1&&qi<rows.length){
-    const r=rows[qi]
-    if(r.k===0)r.li.classList.add('now')
-    r.k++;acc-=1;typed=true
-    r.a.textContent=r.t.slice(0,r.k);r.b.textContent=r.t.slice(r.k)
-    if(r.k>=r.t.length){r.li.classList.remove('now');r.li.classList.add('done');qi++;acc-=PAUSE*CPS}
-   }
-   if(typed)tick('type')
-   if(qi>=rows.length){finish();return}
-   raf=requestAnimationFrame(step)
+   '<div class="hs-st-head"><div><small class="hs-st-tag">BUNKER　07</small><strong class="hs-st-title">하루 기록</strong><span class="hs-st-date">'+esc(dateFor(D.ended))+'</span></div>'+
+   '<div class="hs-st-day"><span>DAY</span><b>'+pad(D.ended)+'</b></div></div>'+
+   '<i class="hs-st-rule"></i>'+
+   '<div class="hs-st-hero '+(D.hero.tone||'')+'"><small>'+heroLabel+'</small><strong>'+esc(main)+'</strong>'+(rest.length?'<em>'+esc(rest.join(' · '))+'</em>':'')+'</div>'+
+   '<i class="hs-st-rule"></i>'+
+   '<div class="hs-st-rows">'+row(0,'물',D.water)+row(1,'식량',D.food)+row(2,'산소',{...D.o2,d:D.o2.d&&D.o2.d+'%'})+'</div>'+
+   '<div class="hs-st-cta"><small>클릭 · 아무 키</small><kbd>Enter</kbd>다음 날</div></div>',{onSkip:skip})
+  c.o.setAttribute('aria-label',D.head+' · '+D.hero.t)
+  const calm=reducedMotion()
+  let done=false,ended=false,hold=0,fin=0
+  const ticks=[]
+  if(!calm){
+   ticks.push(setTimeout(()=>tick('type'),550))
+   for(let i=0;i<3;i++)ticks.push(setTimeout(()=>tick('type'),950+i*90))
   }
   function finish(){
-   cancelAnimationFrame(raf)
-   for(const r of rows){r.a.textContent=r.t;r.b.textContent='';r.li.classList.remove('now');r.li.classList.add('done')}
-   qi=rows.length;done=true;c.o.classList.add('typed')
-   clearTimeout(hold);hold=setTimeout(end,1700)
+   ticks.forEach(clearTimeout);clearTimeout(fin)
+   done=true;c.o.classList.add('typed','skipped')
+   clearTimeout(hold);hold=setTimeout(end,calm?4000:2600)
   }
-  function end(){if(ended)return;ended=true;cancelAnimationFrame(raf);clearTimeout(hold);c.remove(onDone,320)}
+  function end(){if(ended)return;ended=true;ticks.forEach(clearTimeout);clearTimeout(fin);clearTimeout(hold);c.remove(onDone,320)}
   function skip(){done?end():finish()}
-  raf=requestAnimationFrame(step)
+  fin=setTimeout(finish,calm?200:1900)
   return end
  }
 
@@ -406,7 +459,7 @@ export function createHud({getTasks,onPick,canOpen,onToggle,sound}={}){
   set markerMode(v){if(MARKER_MODES.includes(v)){marker=v;if(isOpenT)render()}},
   get active(){return active},
   get vignetteLevel(){return vigLevel},
-  destroy(){setActive(false);clock.remove();res.remove();vig.remove();layer.remove();keysTab?.remove();overlay?.remove();overlay=null}
+  destroy(){setActive(false);Object.values(chgT).forEach(clearTimeout);clock.remove();res.remove();vig.remove();layer.remove();keysTab?.remove();overlay?.remove();overlay=null}
  }
  setActive(true)
  return api
