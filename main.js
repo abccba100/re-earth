@@ -659,14 +659,17 @@ function autoStep(dt){
 function standSpot(it){
  const [x,,z]=it.point
  let best=null,bd=1e9
- for(const r of [1.1,1.5,.8,1.9,2.3])for(let i=0;i<16;i++){
-  const a=i/16*Math.PI*2,q={x:x+Math.sin(a)*r,z:z+Math.cos(a)*r}
-  if(!nav.valid(q.x,q.z)||nav.zoneAt(q.x,q.z)!==zoneOfItem(it))continue
-  const d=Math.hypot(q.x-camera.position.x,q.z-camera.position.z)
-  if(d<bd){bd=d;best=q}
-  if(best&&i===15)return best
+ // 가까운 반경부터: 한 반경에서 하나라도 서 있을 수 있으면 그중 지금 자리에서 가까운 곳
+ for(const r of [1.1,1.5,.8,1.9,2.3]){
+  for(let i=0;i<16;i++){
+   const a=i/16*Math.PI*2,q={x:x+Math.sin(a)*r,z:z+Math.cos(a)*r}
+   if(!nav.valid(q.x,q.z)||nav.zoneAt(q.x,q.z)!==zoneOfItem(it))continue
+   const d=Math.hypot(q.x-camera.position.x,q.z-camera.position.z)
+   if(d<bd){bd=d;best=q}
+  }
+  if(best)return best
  }
- return best||{x,z}
+ return {x,z}
 }
 // 바라볼 점: 보이는 메시 상자의 가운데(빈 화분처럼 point가 허공인 대상도 맞게)
 const faceBox=new T.Box3(),faceV=new T.Vector3()
@@ -856,7 +859,7 @@ if(import.meta.env.DEV)window.__s={
  act:(k,e)=>doAct(k,e),tasks:()=>availableTasks(s),
  // 대상 앞으로 옮기고 바라보게 한다(같은 구역이 아니면 그 구역으로 옮긴다)
  goto(key){const it=targetItem(key)||byKey[key];if(!it)return false;here=zoneOfItem(it)==='corridor'?'corridor':zoneOfItem(it);navUpdate();const q=standSpot(it);place(q.x,q.z,0);faceItem(it);zoneChanged();return true},
- setMinute(m){s.minute=m},ctl,fp:k=>[facePoint(byKey[k]),byKey[k].point],
+ setMinute(m){s.minute=m},ctl,get nav(){return nav},fp:k=>[facePoint(byKey[k]),byKey[k].point],
  items:()=>interactables.map(i=>i.key+':'+(i.zone||'')+':'+(i.chapter||'')+':'+i.point.map(v=>v.toFixed(1))).join(' '),
  dbg:()=>({cam:camera.position.toArray().map(v=>+v.toFixed(2)),yaw:+ctl.view.yaw.toFixed(2),pitch:+ctl.view.pitch.toFixed(2),playing,overlay:overlayUp(),box:box.open,hud:hud.isOpen(),panel:panel.isOpen(),term:term.isOpen(),valve:valveActive(),menu:!!gameMenu?.open,skip:skip.on,sleeping,boot:$('boot').hidden}),
 }
