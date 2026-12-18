@@ -6,7 +6,8 @@
     "test": "node --test",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "text": "node scripts/build-text.mjs"
   },
   "keywords": [],
   "author": "",
