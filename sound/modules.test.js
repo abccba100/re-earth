@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {dirname,join} from 'node:path'
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..')
-const FILES=['audio.js','lampaudio.js','c2audio.js','c3audio.js','timelapse.js','sound/engine.js']
+const FILES=['audio.js','lampaudio.js','c2audio.js','c3audio.js','timelapse.js','sound/engine.js','sound-lab.js']
 
 for(const f of FILES)test('문법 확인: '+f,()=>{
  assert.doesNotThrow(()=>execFileSync(process.execPath,['--check',join(root,f)],{stdio:'pipe'}),f+' 문법 오류')

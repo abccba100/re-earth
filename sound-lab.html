@@ -1,0 +1,102 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RE:EARTH 소리 견본실</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="/theme.css">
+<style>
+/* 개발용 견본 페이지(배포 빌드에 들어가지 않음). theme.css의 호박색 단말기 변수만 빌려 쓴다. */
+html,body{margin:0;min-height:100%}
+body{font-size:13px;line-height:1.6;overflow-y:auto;user-select:text;word-break:keep-all}
+body:after{opacity:.05}
+.wrap{max-width:1480px;margin:0 auto;padding:22px 26px 60px;display:grid;grid-template-columns:1fr 330px;gap:22px;align-items:start}
+header.top{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:6px 26px;padding:16px 20px;background:var(--brk),#110e0a;border:1px solid var(--hair)}
+.top h1{margin:0;font:700 30px/1 var(--cond);letter-spacing:.06em;color:var(--amb-hi)}
+.top h1 small{display:block;margin-top:6px;font:11px var(--mono);letter-spacing:.18em}
+.mood{margin:0;padding:0 0 0 18px;border-left:1px solid var(--hair);list-style:none;font-size:12.5px;color:var(--ink)}
+.mood li{padding:1px 0}
+.mood b{color:var(--amb);font-weight:600}
+.mood em{font-style:normal;color:var(--warn)}
+.bar{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 14px;border:1px solid var(--hair);background:#0e0c09;position:sticky;top:0;z-index:5}
+.bar .now{margin-left:auto;color:var(--amb-dim);font-size:12px;min-width:260px;text-align:right}
+.bar .now strong{font-weight:500}
+button{border:1px solid transparent;padding:5px 11px;font-size:12px;cursor:pointer}
+button:hover{filter:brightness(1.15)}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--amb-hi);outline-offset:2px}
+button.ghost{background:#0e0c09;color:var(--ink);border-color:#eaa94c55}
+button.toggle[aria-pressed=true]{background:var(--amb);color:#1b1307}
+select,textarea{background:#0b0907;color:var(--ink);border:1px solid #eaa94c55;font:12px var(--mono);border-radius:1px}
+select{padding:4px 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:16px}
+.card{background:var(--brk),#100d0a;border:1px solid var(--hair);padding:14px 16px 12px}
+.card h2{margin:0 0 2px;font:700 18px/1.2 var(--cond);letter-spacing:.05em;color:var(--amb-hi);display:flex;align-items:baseline;gap:10px}
+.card h2 .tag{font:11px var(--mono);color:var(--amb-dim);letter-spacing:.1em}
+.card .head{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:8px}
+.card .head label{font-size:11px;color:var(--mute)}
+.cand{border-top:1px dashed #eaa94c33;padding:9px 0 8px}
+.cand .name{color:var(--ink);font-weight:600}
+.cand .who{color:var(--mute);font-size:11px;margin-left:6px}
+.cand .why{color:#cfc4ab;margin:2px 0 6px;font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row .sep{flex:1}
+.play[data-playing=true]{background:var(--amb-hi);color:#1b1307;box-shadow:0 0 0 1px var(--amb-hi),0 0 10px #ffd58f55}
+.play.dry{background:#2a2117;color:var(--ink);border-color:#eaa94c66}
+.pick button{background:#0e0c09;color:var(--mute);border-color:#eaa94c33;padding:4px 9px}
+.pick button[aria-pressed=true][data-v=use]{background:var(--life);color:#0f1a0a;border-color:var(--life)}
+.pick button[aria-pressed=true][data-v=hold]{background:var(--amb);color:#1b1307}
+.pick button[aria-pressed=true][data-v=drop]{background:#5a2a20;color:#ffd2c4;border-color:var(--warn)}
+canvas.wave{display:block;width:100%;height:30px;margin-top:6px;background:#0b0907;border:1px solid #eaa94c22}
+.info{font-size:11px;color:var(--amb-dim);margin-top:3px;min-height:1.6em}
+.note{margin:8px 0 0;padding:7px 10px;border:1px dashed #eaa94c44;color:var(--mute);font-size:12px}
+.note.kenney{color:var(--amb-dim)}
+.note .kfile{color:var(--mute);font-size:11px}
+.others{font-size:11px;color:var(--mute);margin-top:6px}
+.card textarea{width:100%;margin-top:8px;min-height:34px;resize:vertical;padding:5px 7px}
+aside{position:sticky;top:64px;display:grid;gap:14px}
+aside section{background:var(--brk),#100d0a;border:1px solid var(--hair);padding:14px 16px}
+aside h3{margin:0 0 8px;font:700 16px var(--cond);letter-spacing:.06em;color:var(--amb-hi)}
+.sum{list-style:none;margin:0;padding:0;font-size:12px}
+.sum li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dotted #eaa94c22}
+.sum li span{color:var(--mute)}
+.sum li span.ok{color:var(--life)}
+.sum li span.wait{color:var(--amb)}
+pre.out{max-height:190px;overflow:auto;background:#0b0907;border:1px solid #eaa94c33;padding:8px;font-size:11px;color:#cfc4ab;white-space:pre-wrap;margin:8px 0 0}
+.copied{color:var(--life);font-size:12px;margin-left:8px}
+.synth{list-style:none;margin:0;padding:0;font-size:12px}
+.synth li{padding:3px 0;border-bottom:1px dotted #eaa94c22}
+.synth li span{display:block;color:var(--mute);font-size:11px}
+.help{grid-column:1/-1;font-size:11.5px;color:var(--mute);margin:6px 0 0;padding-top:8px;border-top:1px dashed #eaa94c33}
+@media (max-width:1100px){.wrap{grid-template-columns:1fr}aside{position:static}}
+</style></head>
+<body>
+<div class="wrap">
+ <header class="top">
+  <h1>소리 견본실<small>RE:EARTH · 녹음 후보 듣고 고르기 · 개발용</small></h1>
+  <ul class="mood" aria-label="분위기 기준">
+   <li><b>기준</b> 127년 버려진 지하 40미터 벙커에서 혼자 깨어난 사람이 듣는 소리. 조용하고, 낡고, 가깝고, 무겁다.</li>
+   <li><b>이렇게</b> 장화 고무창의 느린 걸음, 녹슨 경첩 끼익과 둔한 쿵, 두꺼운 강철, 응축수 한 방울, 마른 흙, 두꺼운 유리, 손잡이 저항 뒤 철컥.</li>
+   <li><b>이러면 안 됨</b> <em>운동화 찍찍, 미래식 슈욱 문, 양철 챙그랑, 수돗물 콸콸, 정원 삽질, 와인잔 쨍그랑, 버튼 삑.</em></li>
+   <li><b>피함</b> 만화·캐주얼 효과음, 밝은 SF, 깜짝 놀래키기, 과장된 영화 효과. 식물 소리만 조금 따뜻하게.</li>
+  </ul>
+  <p class="help">「원본」은 받은 그대로, 「게임 처리」는 앞 무음 자르기 · 9 kHz 위 −4 dB · 금속은 음높이 조금 내리기 · 크기 맞추기 · 공간 잔향을 거친 소리. 긴 파일은 앞 20초만 재생한다. 다시 누르거나 Esc로 멈춘다.</p>
+ </header>
+ <div class="bar" role="toolbar" aria-label="재생 설정">
+  <button id="bg" class="toggle ghost" aria-pressed="false" type="button">배경: 벙커 공기 꺼짐</button>
+  <label>모든 카드 공간 <select id="allSpace"><option value="">카드별 기본값</option></select></label>
+  <button id="stopAll" class="ghost" type="button">모두 멈춤</button>
+  <span class="now" id="now" aria-live="polite">대기 중</span>
+ </div>
+ <main class="grid" id="cards"></main>
+ <aside>
+  <section>
+   <h3>선택 결과</h3>
+   <ul class="sum" id="sum"></ul>
+   <div class="row" style="margin-top:10px"><button id="copy" type="button">선택 결과 복사</button><span class="copied" id="copied" aria-live="polite"></span></div>
+   <pre class="out" id="out"></pre>
+  </section>
+  <section>
+   <h3>합성으로 만드는 소리</h3>
+   <p class="help" style="border:0;padding:0;margin:0 0 6px;color:var(--amb-dim)">녹음을 받지 않음. 모두 합성으로 만듦 — 게임 안에서 확인</p>
+   <ul class="synth" id="synth"></ul>
+  </section>
+ </aside>
+</div>
+<script type="module" src="/sound-lab.js"></script>
+</body></html>
