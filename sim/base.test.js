@@ -22,6 +22,9 @@ test('줍기 목록: 구역별 개수와 키', () => {
 
 test('줍기: 한 번만, 부품·기록·설계도 반영', () => {
   const s = newGame();
+  assert.equal(pickup(s, 'partC1').why, 'base.why.zoneClosed'); // 해치를 열기 전
+  assert.equal(s.res.parts, 0);
+  s.zones.collapsed = 'open';
   const r = pickup(s, 'partC1');
   assert.equal(r.ok, true);
   assert.equal(r.line, 'pick.col.1');
@@ -33,6 +36,8 @@ test('줍기: 한 번만, 부품·기록·설계도 반영', () => {
   assert.equal(pickup(s, 'recC1').ok, true);
   assert.equal(s.records['rec.collapsed.1'], true);
   assert.equal(s.res.parts, 1);
+  assert.equal(pickup(s, 'bp_lamp3').why, 'base.why.zoneClosed');
+  s.zones.storage = 'open';
   assert.equal(pickup(s, 'bp_lamp3').line, 'ev.depot.blueprint');
   assert.equal(s.flags.bp_lamp3, true);
   roundTrip(s);
@@ -193,7 +198,7 @@ test('재배등: 여유가 있으면 통과, 2→3은 증가분 +5 W만 필요',
   assert.equal(s.up.lamp, 2);
   assert.equal(s.res.parts, 18);
 
-  // 부하 96 + 현재 2단계 5 W = 101 대신 95로 맞춘다: 여유 5 W면 3단계(+5 W 증가분) 통과
+  // 2→3단계는 총량(10 W)이 아니라 증가분(+5 W)만 예산에 얹는다
   const t = richGame();
   t.up.lamp = 2;
   t.flags.bp_lamp3 = true;
@@ -231,24 +236,28 @@ test('알 수 없는 종류', () => {
   assert.equal(upgrade(newGame(), 'zz').ok, false);
 });
 
-test('필수 몫 보호: 남은 부품이 모자라면 거부', () => {
+test('필수 몫 보호: 닿는 부품만 센다', () => {
   const s = newGame();
-  s.res.parts = 2;
-  assert.equal(canUpgrade(s, 'cond').ok, true); // 안 주운 부품 14 → 여유
-  for (const p of PICKUPS) if (p.parts) s.flags[p.id] = true;
-  s.res.parts = 6; // 6-2 = 4 < 5
-  assert.deepEqual(canUpgrade(s, 'cond'), { ok: false, why: 'base.reserve' });
+  s.zones.collapsed = 'open'; // 무너진 통로 부품 5개만 닿는다(중앙 통로는 잔해 전)
+  s.res.parts = 4;
+  assert.equal(canUpgrade(s, 'cond').ok, true); // 4-2+5 = 7 >= 생명 2 + 손전등 2 + 창고 3
+  s.res.parts = 3;
+  assert.deepEqual(canUpgrade(s, 'cond'), { ok: false, why: 'base.reserve' }); // 6 < 7
   const before = serialize(s);
   assert.equal(upgrade(s, 'cond').ok, false);
   assert.equal(serialize(s), before);
-  s.res.parts = 7; // 7-2 = 5
-  assert.equal(canUpgrade(s, 'cond').ok, true);
+  // 닫힌 창고의 부품 7개는 세지 않는다
+  const t = newGame();
+  t.res.parts = 6;
+  assert.equal(canUpgrade(t, 'cond').why, 'base.reserve');
 });
 
-test('필수 몫 보호: 생명 유지실을 연 뒤에는 창고 3만 보호', () => {
+test('필수 몫 보호: 생명 유지실·손전등을 마친 뒤에는 창고 3만 보호', () => {
   const s = newGame();
+  s.zones.collapsed = 'open'; s.zones.corridor = 'open'; s.flags.debris1 = true;
   for (const p of PICKUPS) if (p.parts) s.flags[p.id] = true;
   s.zones.life = 'open';
+  s.up.torch = 2;
   s.circ = bare();
   s.res.parts = 5;
   assert.equal(canUpgrade(s, 'cond').ok, true);
@@ -256,4 +265,58 @@ test('필수 몫 보호: 생명 유지실을 연 뒤에는 창고 3만 보호', 
   assert.equal(canUpgrade(s, 'cond').why, 'base.reserve');
   s.zones.storage = 'open';
   assert.equal(canUpgrade(s, 'cond').ok, true);
+});
+
+test('재배등 정확한 예산 경계: 부하 95 + 증가분 5 = 100 W 통과, 96이면 거부', () => {
+  // 배선 값은 계산 경계를 맞추려 인위적으로 둔다(lamps 41 = 부하 54+41)
+  const s = richGame();
+  s.circ = bare({ lamps: 41 });
+  assert.equal(loadOf(s), 95);
+  assert.equal(canUpgrade(s, 'lamp').ok, true);
+  s.circ = bare({ lamps: 42 });
+  assert.equal(loadOf(s), 96);
+  assert.equal(canUpgrade(s, 'lamp').why, 'power.why.over');
+});
+
+// 닿을 수 있는 부품 7개(무너진 통로 5 + 중앙 통로 2)를 모두 주운 상태
+const reachSeven = () => {
+  const s = newGame();
+  s.zones.collapsed = 'open';
+  s.flags.debris1 = true;
+  s.zones.corridor = 'open';
+  s.circ = bare();
+  for (const p of PICKUPS) if (p.parts && (p.zone === 'collapsed' || p.zone === 'corridor')) pickup(s, p.id);
+  return s;
+};
+
+test('필수 몫 보호(회귀): 부품 7개를 다 주운 뒤 응축수를 올리면 필수 수리가 막힌다 → 거부', () => {
+  const s = reachSeven();
+  assert.equal(s.res.parts, 7);
+  // 필수: 생명 2 + 손전등 2 + 창고 3 = 7, 창고 부품은 아직 닿지 않는다
+  assert.deepEqual(canUpgrade(s, 'cond'), { ok: false, why: 'base.reserve' });
+  s.res.parts = 9; // 9-2 = 7 허용, 그다음 3단계(부품 4)는 7-4 < 7 이라 거부
+  assert.equal(upgrade(s, 'cond').ok, true);
+  assert.equal(canUpgrade(s, 'cond').why, 'base.reserve');
+});
+
+test('탐욕 정책: 허용될 때마다 업그레이드해도 창고까지 열 수 있다', () => {
+  for (const extra of [0, 2, 5, 9]) {
+    const s = reachSeven();
+    s.res.parts += extra;
+    s.flags.bp_lamp3 = true; s.flags.bp_battery3 = true;
+    for (let i = 0; i < 12; i++) {
+      for (const k of ['lamp', 'cond', 'battery']) if (canUpgrade(s, k).ok) upgrade(s, k);
+    }
+    // 필수 경로: 손전등 2단계 → 생명 유지실 문 → 정비고 창고
+    assert.equal(upgrade(s, 'torch').ok, true, 'torch extra=' + extra);
+    s.zones.life = 'open'; s.res.parts -= 2; // 생명 유지실 문(전력 선택은 power.js 담당)
+    assert.ok(s.res.parts >= 0, 'life extra=' + extra);
+    assert.equal(openZone(s, 'storage').ok, true, 'storage extra=' + extra);
+    assert.ok(s.res.parts >= 0);
+  }
+});
+
+test('필수 경로 자체(손전등 2단계)는 보호 검사를 받지 않는다', () => {
+  const s = reachSeven();
+  assert.equal(canUpgrade(s, 'torch').ok, true);
 });

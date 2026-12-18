@@ -25,6 +25,7 @@ export function pickup(s, id) {
   const p = PICKUPS.find((x) => x.id === id);
   if (!p) return fail('base.why.unknown');
   if (s.flags[id]) return fail('base.why.picked');
+  if (s.zones[p.zone] !== 'open') return fail('base.why.zoneClosed'); // 그 구역이 열려야 주울 수 있다
   s.flags[id] = true;
   if (p.parts) s.res.parts += p.parts;
   if (p.record) s.records[p.record] = true;
@@ -77,9 +78,17 @@ export function openZone(s, zone) {
 }
 
 // 아직 안 주운 부품 수
-const unpickedParts = (s) => PICKUPS.filter((p) => p.parts && !s.flags[p.id]).length;
+// 지금 닿을 수 있는 구역의 것만 센다(창고는 열린 뒤에만, 중앙 통로는 열렸거나 잔해를 치웠을 때)
+const reachable = (s, zone) => {
+  if (zone === 'storage') return s.zones.storage === 'open';
+  if (zone === 'corridor') return s.zones.corridor === 'open' || (s.zones.collapsed === 'open' && !!s.flags.debris1);
+  return s.zones[zone] === 'open';
+};
+const unpickedParts = (s) => PICKUPS.filter((p) => p.parts && !s.flags[p.id] && reachable(s, p.zone)).length;
 // 남은 필수 수리비(생명 유지실 2 + 정비고 창고 3, 이미 연 것은 제외)
-const mandatoryLeft = (s) => (s.zones.life === 'open' ? 0 : LIFE_PARTS) + (s.zones.storage === 'open' ? 0 : STORAGE_PARTS);
+// 필수 수리비: 생명 유지실 2 + 손전등 2단계 2 + 정비고 창고 3(이미 한 것은 제외)
+const mandatoryLeft = (s) =>
+  (s.zones.life === 'open' ? 0 : LIFE_PARTS) + (s.up.torch >= 2 ? 0 : UPGRADES.torch[2].parts) + (s.zones.storage === 'open' ? 0 : STORAGE_PARTS);
 
 const LINE = { lamp: { 2: 'up.lamp2', 3: 'up.lamp3' }, cond: { 2: 'up.cond2', 3: 'up.cond3' }, battery: { 2: 'up.bat2', 3: 'up.bat3' }, torch: { 2: 'up.torch2' } };
 
@@ -100,7 +109,8 @@ export function canUpgrade(s, kind) {
   if (s.res.parts < def.parts) return fail('warn.parts.short');
   if (kind === 'lamp' && !fits(s, lampDelta(s, to))) return fail('power.why.over');
   // 필수 수리 몫 보호: 업그레이드로 문을 못 여는 막다른 길 방지
-  if (s.res.parts - def.parts + unpickedParts(s) < mandatoryLeft(s)) return fail('base.reserve');
+  // 손전등 2단계는 필수 경로 자체라 검사하지 않는다
+  if (kind !== 'torch' && s.res.parts - def.parts + unpickedParts(s) < mandatoryLeft(s)) return fail('base.reserve');
   return { ok: true };
 }
 
