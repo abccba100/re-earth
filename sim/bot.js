@@ -9,6 +9,8 @@ import { stormCheck, stormTick } from './storm.js';
 import { availableTasks } from './tasks.js';
 import { applyCircuits } from './power.js';
 import { placeOf, travelSec } from './places.js';
+import { PICKUPS } from './base.js';
+import { SUIT_ZONES } from './constants.js';
 
 export const ACTION_SEC = 4;   // 조준 + 길게 누르기
 const CHUNK = 0.12;            // advance가 받는 최대 dt
@@ -68,6 +70,11 @@ export function toCall(s, task) {
   const target = task.target;
   if (task.id === 'sleep') return { key: s.bed };
   if (target.startsWith('zone:')) return { key: 'enter:' + target.slice(5) };
+  // 식물 돌보기: 온실은 재배등 높이 한 번(오늘 이미 썼으면 포기마다), 나머지는 자리마다
+  if (task.id === 'care') {
+    const gh = /^(hydro|sun)/.test(target);
+    return { key: 'care:' + (gh && s.flags.lampDay !== s.day ? 'lamp' : target) };
+  }
   if (task.id.startsWith('power.')) {
     const proof = panelProof(s, task);
     return proof ? { key: 'panel', extra: { proof } } : null;
@@ -81,7 +88,7 @@ export function toCall(s, task) {
   }
 }
 
-// 정책이 하나 고른다. 'first' | 'random(seed)' | 'greedyUpgrade'
+// 정책이 하나 고른다. 'first' | 'random(seed)' | 'greedyUpgrade' | 'noCare'(first인데 식물 돌보기를 안 함)
 export function bot(s, policy = 'first', ctx = {}) {
   const skip = ctx.skip || new Set();
   const all = availableTasks(s);
@@ -89,7 +96,7 @@ export function bot(s, policy = 'first', ctx = {}) {
   if (s.circ.lamps < 30 && !all.some((x) => x.id === 'power.lamps') && panelProof(s, { id: 'power.lamps' })) {
     all.push({ id: 'power.lamps', textId: 'task.power.lamps', target: 'panel' });
   }
-  const list = all.filter((x) => !SKIP.has(x.id) && !skip.has(x.id));
+  const list = all.filter((x) => !SKIP.has(x.id) && !skip.has(x.id) && !(policy === 'noCare' && x.id === 'care'));
   if (!list.length) return null;
   let task;
   const m = /^random\((\d+)\)$/.exec(policy);
@@ -153,7 +160,7 @@ export function runGame(s, policy = 'first', { maxDays = 40, stuckDays = 3 } = {
     const dayBefore = s.day;
     const r = act(s, key, absMin(s), forced ? { forced: true } : {});
     record('sleep' + (forced ? '(강제)' : ''), r);
-    if (r.ok && s.day !== dayBefore) ctx.skip.clear();
+    if (r.ok && s.day !== dayBefore) { ctx.skip.clear(); ctx.inside = null; }
     return r;
   };
 
@@ -178,6 +185,7 @@ export function runGame(s, policy = 'first', { maxDays = 40, stuckDays = 3 } = {
 
   const wait = () => {
     ctx.skip.clear();
+    ctx.inside = null;
     if (canSleep(s)) { sleepNow(false); return; }
     const toSleep = Math.max(1, SLEEP_FROM - s.minute);
     spend(Math.min(toSleep, WAIT_MIN) * REAL_PER_MIN);
@@ -197,11 +205,21 @@ export function runGame(s, policy = 'first', { maxDays = 40, stuckDays = 3 } = {
 
     const a = bot(s, policy, ctx);
     if (!a) { wait(); continue; }
-    const to = placeOf(a.key === 'capsule' || a.key === 'cot' ? a.key : (a.task.target.startsWith('zone:') ? a.task.target : a.key));
+    const to = placeOf(a.key === 'capsule' || a.key === 'cot' ? a.key : (a.task.target.startsWith('zone:') || a.key.startsWith('care:') ? a.task.target : a.key));
     spend(travelSec(pos, to) + ACTION_SEC);
     pos = to;
     // 시간을 쓰는 동안 잠들어 날이 바뀌었으면 이 행동은 버린다
     if (s.flags.end) break;
+    // 방호복 공기: 탐험 구역(무너진 통로·창고)에 들어갈 때 enter를 부르고, 다른 곳으로 나갔다가 같은 날 다시 못 들어간다
+    const zone = a.key === 'debris1' ? 'collapsed' : PICKUPS.find((p) => p.id === a.key)?.zone;
+    if (SUIT_ZONES.includes(zone)) {
+      if (ctx.inside !== zone) {
+        const e = act(s, 'enter:' + zone, absMin(s));
+        record('enter:' + zone, e);
+        if (!e.ok) { ctx.skip.add(a.task.id); continue; }
+        ctx.inside = zone;
+      }
+    } else ctx.inside = null;
     const r = act(s, a.key, absMin(s), a.extra || {});
     note(s);
     record(`${a.task.id}→${a.key}`, r);

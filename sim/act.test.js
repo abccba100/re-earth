@@ -228,3 +228,60 @@ test('업그레이드 거부는 모자란 수를 채운 글', () => {
   assert.deepEqual(r.vars, { have: 0, need: 2, lack: 2 });
   no(s, 'upgrade:battery', 'base.why.batteryLife');
 });
+
+test('방호복 공기: 탐험 구역은 하루 한 번, 다음 날엔 다시', () => {
+  const s = tut(newGame());
+  s.zones.collapsed = 'open'; s.zones.storage = 'open';
+  ok(s, 'enter:collapsed');
+  no(s, 'enter:collapsed', 'act.why.suitAir');
+  no(s, 'enter:storage', 'act.why.suitAir');
+  ok(s, 'enter:workroom');
+  s.day += 1;
+  ok(s, 'enter:storage');
+});
+
+test('잔해는 하루에 하나: 같은 날 다시 치우려 하면 팔이 못 올라감', () => {
+  const s = tut(newGame());
+  s.zones.collapsed = 'open';
+  s.flags.debrisDay = s.day;
+  no(s, 'debris1', 'act.why.tiredDebris');
+  s.flags.debrisDay = s.day - 1;
+  ok(s, 'debris1');
+  assert.equal(s.flags.debrisDay, s.day);
+});
+
+test('식물 돌보기: 하루 한 자리 한 번, 온실은 재배등 높이로 한꺼번에, 할 일은 한 줄로 묶임', () => {
+  const s = tut(newGame());
+  s.zones.greenhouse = 'open';
+  s.seed.bean = 2; s.flags.ghMix = true;
+  ok(s, 'hydro0'); ok(s, 'hydro1');
+  const task = availableTasks(s).find((x) => x.id === 'care');
+  assert.ok(task && task.text.includes('3곳'), task?.text);
+  assert.equal(ok(s, 'care:pot1').line, 'care.leaves');
+  no(s, 'care:pot1', 'care.why.done');
+  const lamp = ok(s, 'care:lamp');
+  assert.equal(lamp.line, 'care.lampHeight');
+  assert.equal(lamp.vars.n, 2);
+  no(s, 'care:lamp', 'care.why.done');
+  no(s, 'care:pot0', 'care.why.none');
+  assert.ok(!availableTasks(s).some((x) => x.id === 'care'));
+});
+
+test('신호 조각: C-4 뒤 2일차부터 하루 하나, 여섯 개, 기록 수에 안 셈', () => {
+  const s = tut(newGame());
+  s.zones.greenhouse = 'open'; s.flags.c4Open = true;
+  ok(s, 'radio');
+  assert.ok(!availableTasks(s).some((x) => x.id === 'gh.signal'));
+  no(s, 'radio', 'signal.why.none');
+  const recs = Object.keys(s.records).length;
+  for (let d = 2; d <= 7; d++) {
+    s.day = d;
+    assert.ok(availableTasks(s).some((x) => x.id === 'gh.signal'));
+    assert.equal(ok(s, 'radio').line, `story.signal.${d}`);
+    no(s, 'radio', 'signal.why.today');
+  }
+  s.day = 8;
+  no(s, 'radio', 'signal.why.none');
+  assert.deepEqual(s.flags.signals, [2, 3, 4, 5, 6, 7].map((n) => 'story.signal.' + n));
+  assert.equal(Object.keys(s.records).length, recs);
+});

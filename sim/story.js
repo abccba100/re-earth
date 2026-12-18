@@ -3,6 +3,7 @@
 import { openZone } from './base.js';
 import { condRate } from './clock.js';
 import { t, CROP_SUBJ } from './text.js';
+import { SIGNAL_FIRST, SIGNAL_LAST } from './constants.js';
 
 // 1일차 안내: [대상 key, 목표 글 id, 끝나면 켜지는 flag]
 export const TUTORIAL = [
@@ -19,6 +20,14 @@ export const TUTORIAL = [
 export const inTutorial = (s) => s.tut < TUTORIAL.length;
 
 // 지금 안내 목표. 안내가 끝났으면 null
+// 오늘 읽을 수 있는 신호 조각 번호(2~7). 하루 하나, 없으면 null
+export function nextSignal(s) {
+  if (s.flags.signalDay === s.day) return null;
+  const n = (s.flags.signals || []).length;
+  const id = SIGNAL_FIRST + n;
+  return id <= SIGNAL_LAST && s.day >= id ? id : null;
+}
+
 export function tutGoal(s) {
   if (!inTutorial(s)) return null;
   const [key, textId, flag] = TUTORIAL[s.tut];

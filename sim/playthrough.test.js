@@ -19,10 +19,15 @@ function play(policy, table = true) {
   return r;
 }
 
-test('정책 first: 45~75분, 8일 안에 데모 끝', () => {
+test('정책 first(매일 식물을 돌보고 신호를 읽음): 55~75분, 8일 안에 데모 끝', () => {
   const r = play('first');
   assert.ok(r.days <= 8, `날짜 ${r.days}`);
-  assert.ok(r.realMin >= 45 && r.realMin <= 75, `실제 ${fmt(r.realMin)}분`);
+  assert.ok(r.realMin >= 55 && r.realMin <= 75, `실제 ${fmt(r.realMin)}분`);
+});
+
+test('정책 noCare(식물을 한 번도 안 돌봄): 11일 안에 끝', () => {
+  const r = play('noCare');
+  assert.ok(r.days <= 11, `날짜 ${r.days}`);
 });
 
 test('정책 random 시드 20개: 막다른 길 없이 끝', () => {
@@ -31,6 +36,7 @@ test('정책 random 시드 20개: 막다른 길 없이 끝', () => {
   if (PACING) console.log(`random 20개 끝난 날: 최소 ${Math.min(...days)} · 최대 ${Math.max(...days)}`);
 });
 
-test('정책 greedyUpgrade: 부품을 보이는 대로 개조에 써도 끝', () => {
-  play('greedyUpgrade');
+test('정책 greedyUpgrade: 부품을 보이는 대로 개조에 써도 9일 안에 끝', () => {
+  const r = play('greedyUpgrade');
+  assert.ok(r.days <= 9, `날짜 ${r.days}`);
 });

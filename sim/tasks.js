@@ -1,6 +1,8 @@
 // 「할 수 있는 일」 목록. 순수 모듈.
 // 고르는 순서(글 문서 4절): 폭풍 → 시드는 중 → 오늘 물 → 수확 → 이야기 다음 걸음 → 개조 → 기록 → 기다리기 → 잠.
 import { SLEEP_FROM, UPGRADES } from './constants.js';
+import { careable } from './crops.js';
+import { nextSignal } from './story.js';
 import { PICKUPS, canUpgrade } from './base.js';
 import { loadOf, budget, fits } from './power.js';
 import { tutGoal, plateCount, unreadCount, soilOf } from './story.js';
@@ -67,6 +69,10 @@ export function availableTasks(s) {
 
   story(s, add);
 
+  // 식물 돌보기: 오늘 안 돌본 자라는 작물이 있는 자리 수
+  const careSlots = living.filter((c) => careable(s, c) && s.zones[({ pot: 'workroom', hydro: 'greenhouse', sun: 'greenhouse', nursery: 'life' })[c.slot.replace(/\d+$/, '')]] === 'open').map((c) => c.slot);
+  if (careSlots.length) add('care', 'task.care', careSlots[0], { n: careSlots.length }, 'hint.care');
+
   // 개조
   for (const kind of Object.keys(UPGRADES)) {
     const to = s.up[kind] + 1;
@@ -114,6 +120,7 @@ function story(s, add) {
     for (const [id, tid, target] of gh.slice(0, 2)) add(id, tid, target, {}, 'hint.gh');
   }
   if (s.flags.c4Open && !s.flags.signal) add('gh.radio', 'task.gh.radio', 'radio');
+  if (s.flags.signal && nextSignal(s) !== null) add('gh.signal', 'task.signal', 'radio', {}, 'hint.signal');
   const pot = slotsOf(s, 'pot').filter((k) => EMPTY_OK(s, k));
   if (s.seed.tomato > 0 && pot.length) add('plant.tomato', 'task.plant.tomato', pot[0], { n: pot.length });
 

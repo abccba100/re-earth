@@ -39,3 +39,13 @@ export const ZONES = ['workroom', 'greenhouse', 'collapsed', 'corridor', 'life',
 export const START = { water: 4, food: 2, parts: 0 };
 export const MEMORIES = ['memA', 'memB', 'memC'];
 export const STORM_STATES = ['none', 'warn', 'active', 'done'];
+
+// 기다리는 동안 할 일(12/18, 사용자 승인): 식물 돌보기·하루 작업 한도·신호 조각. 숫자는 sim/playthrough.test.js(PACING=1)로 맞춤
+export const CARE = {
+  bonus: 0.20,    // 돌본 작물: 다음 성장 계산에서 하루치 성장의 +20%를 한 번 더한다(처음 안 25%는 first가 7일·51.7분에 끝나 55분 미만이라 0.20으로)
+  penalty: 0.1,   // 그날 돌보지 않은 자라는 작물: 하루 정산에서 하루치 성장의 10%를 깎는다(= 90%만 자란다)
+  stakeAt: 0.2,   // 지지대는 이 성장(떡잎 뒤) 이상일 때 한 포기에 한 번
+};
+export const SUIT_ZONES = ['collapsed', 'storage']; // 방호복 공기를 쓰는 탐험 구역: 하루 한 번만 드나든다
+export const SIGNAL_FIRST = 2; // 신호 조각은 2일차 아침부터 하루 하나, 7일차까지 여섯 개
+export const SIGNAL_LAST = 7;

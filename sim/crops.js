@@ -1,6 +1,6 @@
 // 작물: 심기·물·성장·시듦·수확. DOM·three.js 없는 순수 모듈.
 // 반환은 {ok, line?, why?} — line/why는 이야기 글 id(실제 한글은 다른 곳에서 찾는다).
-import { CROPS, SLOT_KIND, SLOT_IDS, DAY_START } from './constants.js';
+import { CROPS, SLOT_KIND, SLOT_IDS, DAY_START, CARE } from './constants.js';
 
 const DAY_MIN = 1440;
 const WATER_USE = { tomato: 1, bean: 1, sunflower: 1, zelkova: 0.5 };
@@ -82,13 +82,18 @@ function lampFactor(s, slot) {
 // 게임 하루는 06:00에 시작한다. 절대 분 → 날짜 번호
 const dayOfAbs = (abs) => Math.floor((abs - DAY_START) / DAY_MIN) + 1;
 
+// 분당 성장률(재배등·먼지·뿌리혹 반영)
+const rateOf = (s, c) => (1 / (CROPS[c.kind].days * DAY_MIN))
+  * lampFactor(s, c.slot) * (c.dusty ? 0.5 : 1) * (c.nodule ? 1.1 : 1);
+
 export function growCrops(s, fromAbs, toAbs) {
   if (!(toAbs > fromAbs)) return;
   for (const c of s.crops) {
     if (c.wilted || c.growth >= 1) continue;
-    const rate = (1 / (CROPS[c.kind].days * DAY_MIN))
-      * lampFactor(s, c.slot) * (c.dusty ? 0.5 : 1) * (c.nodule ? 1.1 : 1);
+    const rate = rateOf(s, c);
     if (rate <= 0) continue;
+    // 돌본 보람: 하루치 성장의 +25%를 다음 계산에서 한 번만
+    if (c.careBonus) { c.growth = Math.min(1, c.growth + rate * DAY_MIN * CARE.bonus); delete c.careBonus; }
     let a = Math.max(fromAbs, c.planted);
     // 하루 경계로 쪼개 그날 물 받은 구간만 센다
     while (a < toAbs) {
@@ -106,12 +111,38 @@ export function growCrops(s, fromAbs, toAbs) {
 export function endOfDay(s) {
   for (const c of s.crops) {
     if (c.wilted) continue;
-    if (c.wateredDay === s.day) c.dryDays = 0;
-    else {
+    if (c.wateredDay === s.day) {
+      c.dryDays = 0;
+      // 그날 돌보지 않았으면 90%만 자란다: 하루치 성장의 10%를 깎는다
+      if (c.careDay !== s.day && c.growth > 0 && c.growth < 1) {
+        c.growth = Math.max(0, c.growth - rateOf(s, c) * DAY_MIN * CARE.penalty);
+      }
+    } else {
       c.dryDays += 1;
       if (c.dryDays >= 2) c.wilted = true;
     }
   }
+}
+
+// 돌보기 종류: 지지대는 떡잎 뒤 한 포기에 한 번, 나머지는 닦기·곰팡이 확인을 번갈아
+export function careKind(c) {
+  if (!c.staked && c.growth >= CARE.stakeAt) return 'stake';
+  return (c.careCount || 0) % 2 === 0 ? 'leaves' : 'mold';
+}
+// 오늘 돌볼 수 있나: 살아 있고, 아직 거둘 때가 아니고, 오늘 안 돌봤다
+export const careable = (s, c) => !c.wilted && c.growth < 1 && c.careDay !== s.day;
+
+export function care(s, cropId) {
+  const c = s.crops.find((x) => x.id === cropId);
+  if (!c || c.wilted) return fail('care.why.none');
+  if (c.growth >= 1) return fail('care.why.ready');
+  if (c.careDay === s.day) return fail('care.why.done');
+  const kind = careKind(c);
+  if (kind === 'stake') c.staked = true;
+  else c.careCount = (c.careCount || 0) + 1;
+  c.careDay = s.day;
+  c.careBonus = true;
+  return { ok: true, line: 'care.' + kind, kind };
 }
 
 export function harvest(s, cropId) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, absMin, serialize, restore } from './state.js';
-import { plant, water, growCrops, endOfDay, harvest, reseedFromFreezer } from './crops.js';
+import { plant, water, growCrops, endOfDay, harvest, reseedFromFreezer, care } from './crops.js';
 
 const DAY = 1440;
 // 하루 지나기: 06:00 → 다음 06:00 성장 후 정산, 날짜·시각 갱신
@@ -15,13 +15,33 @@ function passDay(s, doWater = true) {
 }
 const first = (s) => s.crops[0];
 
-test('토마토: 매일 물을 주면 3일 뒤 06:00에 다 자란다', () => {
+test('토마토: 물만 주고 돌보지 않으면 하루 90%씩 자라 3일에 0.9 · 매일 돌보면 3일 안에 다 자란다', () => {
   const s = newGame();
   assert.equal(plant(s, 'pot0', 'tomato', absMin(s)).ok, true);
   assert.equal(s.seed.tomato, 2);
   for (let i = 0; i < 3; i++) passDay(s);
-  assert.ok(first(s).growth >= 0.999 && first(s).growth <= 1);
+  assert.ok(Math.abs(first(s).growth - 0.9) < 1e-6, String(first(s).growth));
   assert.equal(first(s).wilted, false);
+
+  const t = newGame();
+  plant(t, 'pot0', 'tomato', absMin(t));
+  for (let i = 0; i < 3; i++) { care(t, t.crops[0].id); passDay(t); }
+  assert.equal(t.crops[0].growth, 1); // 하루 25%씩 보태져 3일 안에 끝
+});
+
+test('돌보기: 하루 한 번, 지지대는 포기마다 한 번, 다 자라면 안 됨', () => {
+  const s = newGame();
+  plant(s, 'pot0', 'tomato', absMin(s));
+  const id = first(s).id;
+  assert.equal(care(s, id).line, 'care.leaves');
+  assert.equal(care(s, id).why, 'care.why.done');
+  passDay(s);
+  assert.equal(care(s, id).line, 'care.stake'); // 성장 0.2 이상
+  passDay(s);
+  assert.equal(care(s, id).line, 'care.mold');
+  assert.equal(care(s, 'nope').why, 'care.why.none');
+  first(s).growth = 1; first(s).careDay = 0;
+  assert.equal(care(s, id).why, 'care.why.ready');
 });
 
 test('물 안 준 날은 성장 0, 이틀 연속이면 시듦', () => {

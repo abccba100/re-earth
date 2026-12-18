@@ -2,14 +2,14 @@
 // 성공 {ok:true, line, lines, vars, reward?, fx?, events, morning?}
 // 실패 {ok:false, why, vars, events} — line·lines·why는 모두 글 id(sim/text.js t()로 풀어 쓴다).
 // 미니게임(밸브·양액·배전반·기동 전류) 결과는 extra.proof로 받는다.
-import { SLOT_KIND, ZONES, UPGRADES } from './constants.js';
+import { SLOT_KIND, ZONES, UPGRADES, SUIT_ZONES } from './constants.js';
 import { absMin } from './state.js';
 import { canSleep, sleep, condRate } from './clock.js';
-import { plant, water, harvest, growCrops, endOfDay, reseedFromFreezer } from './crops.js';
+import { plant, water, harvest, growCrops, endOfDay, reseedFromFreezer, care, careable } from './crops.js';
 import { applyCircuits, openLifeDoor, loadOf, budget } from './power.js';
 import { stormCheck, closeVent, wash } from './storm.js';
 import { PICKUPS, pickup, openZone, upgrade } from './base.js';
-import { TUTORIAL, inTutorial, checkEvents, evoWarmth, morningLine, stormNo } from './story.js';
+import { TUTORIAL, inTutorial, checkEvents, evoWarmth, morningLine, stormNo, nextSignal } from './story.js';
 import { availableTasks } from './tasks.js';
 import { warm, hhmm, CROP_SUBJ } from './text.js';
 
@@ -171,6 +171,24 @@ function slotAct(s, slot, now) {
   return okR([`crop.${kind}.water`], { vars: { cost: kind === 'zelkova' ? 0.5 : 1 } });
 }
 
+// ── 식물 돌보기 ───────────────────────────────────────
+// care:<자리> 한 포기, care:lamp 온실 재배등 높이(온실의 자라는 작물을 한꺼번에, 하루 한 번)
+function careAct(s, what) {
+  if (what === 'lamp') {
+    if (s.zones.greenhouse !== 'open') return no('act.why.far');
+    if (s.flags.lampDay === s.day) return no('care.why.done');
+    const list = s.crops.filter((c) => /^(hydro|sun)/.test(c.slot) && careable(s, c));
+    if (!list.length) return no('care.why.none');
+    for (const c of list) care(s, c.id);
+    s.flags.lampDay = s.day;
+    return okR(['care.lampHeight'], { vars: { n: list.length } });
+  }
+  if (!Object.hasOwn(s.slots, what)) return no('act.why.nothing');
+  if (s.zones[slotZone(what)] !== 'open') return no('act.why.far');
+  const r = care(s, s.slots[what]);
+  return r.ok ? okR([r.line]) : no(r.why);
+}
+
 // ── 잠 ────────────────────────────────────────────────
 function sleepAct(s, key, extra) {
   const forced = extra.forced;
@@ -258,6 +276,9 @@ const HANDLERS = {
   debris1: (s) => {
     const z = needZone(s, 'collapsed'); if (z) return z;
     if (s.flags.debris1) return no('act.why.done');
+    // 하루에 잔해 하나: 팔이 못 버틴다(잔해는 지금 하나뿐이라 막다른 길은 없다)
+    if (s.flags.debrisDay === s.day) return no('act.why.tiredDebris');
+    s.flags.debrisDay = s.day;
     s.flags.debris1 = true;
     const r = openZone(s, 'corridor');
     if (!r.ok) return fromSim(s, r);
@@ -363,9 +384,16 @@ const HANDLERS = {
   radio: (s) => {
     const z = needZone(s, 'greenhouse'); if (z) return z;
     if (!s.flags.c4Open) return no('ex.radio.quiet');
-    if (s.flags.signal) return no('act.why.done');
-    s.flags.signal = true;
-    return okR(['ev.radio', 'ev.radio.after'], { fx: 'signal' });
+    if (!s.flags.signal) {
+      s.flags.signal = true;
+      return okR(['ev.radio', 'ev.radio.after'], { fx: 'signal' });
+    }
+    // 매일 아침 새 신호 조각 하나(기록 23개에 세지 않는다)
+    const n = nextSignal(s);
+    if (n === null) return no(s.flags.signalDay === s.day ? 'signal.why.today' : 'signal.why.none');
+    (s.flags.signals ??= []).push('story.signal.' + n);
+    s.flags.signalDay = s.day;
+    return okR(['story.signal.' + n], { fx: 'signal' });
   },
 };
 
@@ -390,6 +418,11 @@ function upgradeAct(s, kind) {
 
 function enterAct(s, zone) {
   if (!ZONES.includes(zone) || s.zones[zone] !== 'open') return no('act.why.far');
+  // 방호복 공기: 탐험 구역은 하루에 한 번만 나선다(안에 머무는 건 괜찮다)
+  if (SUIT_ZONES.includes(zone)) {
+    if (s.flags.suitDay === s.day) return no('act.why.suitAir');
+    s.flags.suitDay = s.day;
+  }
   s.flags['visit_' + zone] = true;
   return okR([]);
 }
@@ -405,6 +438,7 @@ function dispatch(s, key, now, extra) {
   }
   if (['capsule', 'cot', 'sleep'].includes(key)) return sleepAct(s, key, extra);
   if (key.startsWith('upgrade:')) return upgradeAct(s, key.slice(8));
+  if (key.startsWith('care:')) return careAct(s, key.slice(5));
   if (Object.hasOwn(s.slots, key)) return slotAct(s, key, now);
   const vent = key.match(/^vent([1-3])$/);
   if (vent) return ventAct(s, Number(vent[1]));
