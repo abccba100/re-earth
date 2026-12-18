@@ -101,3 +101,8 @@ test('flags.lost와 circ 모순은 broken', () => {
   assert.equal(noticeOf(s => { s.flags.lost = ['memA']; s.circ.memA = false; }), '');
   assert.equal(noticeOf(s => { s.flags.lost = []; }), '');
 });
+
+test('7번 캡슐을 비운 뒤 cap7=true는 broken', () => {
+  assert.equal(noticeOf(s => { s.flags.capDrained = true; }), 'broken');
+  assert.equal(noticeOf(s => { s.flags.capDrained = true; s.circ.cap7 = false; s.bed = 'cot'; }), '');
+});

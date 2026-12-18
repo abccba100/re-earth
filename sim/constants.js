@@ -22,7 +22,7 @@ export const SLOT_IDS = [
 ];
 
 // 단계별 업그레이드 (키: 올릴 목표 단계)
-// lamp.watts = 늘어나는 전력 소비(W), battery.budget = 전력 예산(W), blueprint = 설계도 필요
+// lamp.watts = 그 단계에서 늘어나는 전력 소비의 총량(W, 누적 아님: 2단계 +5, 3단계 +10, 재배등이 켜져 있을 때만), battery.budget = 전력 예산(W), blueprint = 설계도 필요
 export const UPGRADES = {
   lamp: { 2: { mult: 1.3, watts: 5, parts: 2 }, 3: { mult: 1.6, watts: 10, parts: 4, blueprint: true } },
   cond: { 2: { water: 6, tank: 16, parts: 2 }, 3: { water: 8, tank: 20, parts: 4 } },

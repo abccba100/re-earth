@@ -106,6 +106,8 @@ function validate(s) {
       if (s.circ[m] !== false) bad('lost.circ');
     }
   }
+  // 7번 캡슐은 비운 뒤 다시 켤 수 없다
+  if (s.flags.capDrained === true && s.circ.cap7 !== false) bad('capDrained');
   if (!isObj(s.records)) bad('records');
   int(s.tut, 0, 999, 'tut');
 
