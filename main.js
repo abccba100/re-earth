@@ -276,7 +276,7 @@ function planOf(it){
 
 // 대상 key → 화면 위 점·구역 (위치 표시·자동 걷기·디버그 이동)
 const REV={pot0:'left',pot1:'pot',pot2:'right',nursery0:'nursery',lifeDoor:'lifedoor',filter:'locker',gen:'generator',order:'c3.desk',
- capsule:'pod',battery:'generator',terminal:'panel','zone:greenhouse':'log'}
+ capsule:'pod',battery:'generator','zone:greenhouse':'log'}
 function targetItem(key){
  if(!key)return null
  if(key.startsWith('care:'))key=key.slice(5)==='lamp'?'lamp2':key.slice(5)

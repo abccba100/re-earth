@@ -122,6 +122,22 @@ export function world(){
  for(const it of c3.interactables)interactables.push({...it,key:['desk','panel'].includes(it.key)?'c3.'+it.key:it.key,zone:it.key==='hatch'?'workroom':'corridor'})
  for(const it of col.interactables)interactables.push({...it,zone:'collapsed'})
  for(const it of sto.interactables)interactables.push({...it,zone:it.key==='storageDoor'?'corridor':'storage'})
+ // 작업실 단말기: 오른쪽 벽 기둥 앞 작은 콘솔. 「할 수 있는 일」을 연다(Tab과 같은 창)
+ {
+  const g=new T.Group();g.name='terminal';g.position.set(5.42,0,0);scene.add(g)
+  const body=new T.MeshStandardMaterial({color:0x3b4244,roughness:.65,metalness:.4})
+  const stand=new T.Mesh(new T.BoxGeometry(.42,.95,.5),weather(body));stand.position.set(.05,.475,0);g.add(stand)
+  const head=new T.Mesh(new T.BoxGeometry(.34,.66,.62),weather(body));head.position.set(-.02,1.28,0);head.rotation.z=.12;g.add(head)
+  const cv=document.createElement('canvas');cv.width=256;cv.height=256
+  const c=cv.getContext('2d');c.fillStyle='#072328';c.fillRect(0,0,256,256)
+  c.fillStyle='#92ffe5';c.font='bold 30px monospace';c.textAlign='center';c.fillText('TASKS',128,70);c.font='bold 22px monospace';c.fillText('/ 07',128,104)
+  c.fillRect(40,128,176,4);for(let i=0;i<3;i++)c.fillRect(40,150+i*26,100+i*30,8)
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace
+  const scr=new T.Mesh(new T.PlaneGeometry(.5,.5),new T.MeshBasicMaterial({map:tex}))
+  scr.position.set(-.215,1.3,0);scr.rotation.y=-Math.PI/2;scr.rotation.x=.0;g.add(scr)
+  scr.rotation.order='YXZ';scr.rotation.z=0
+  interactables.push({key:'terminal',name:'단말기',object3D:g,point:[5.3,1.3,0],zone:'workroom'})
+ }
  // 간이침대(7번 캡슐을 끈 뒤에만 보임)
  if(parts.cot)interactables.push({key:'cot',name:'간이침대',object3D:parts.cot,point:center(parts.cot),zone:'workroom'})
  // 중앙 통로 바닥 부품 두 개(partM1·partM2): 3D 구역 모듈에 없어 여기서 작은 상자로 둔다
