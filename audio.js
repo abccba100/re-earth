@@ -1,18 +1,19 @@
-// Synthesized in the browser. One persistent room tone; all accents are one-shots.
-let ctx, bus, air, muted = false, music, phrase = 0
+// 브라우저에서 합성하는 소리. 방 공기 소리 하나는 계속 돌고, 나머지는 한 번씩 난다.
+// 문맥은 소리 엔진(sound/engine.js) 하나를 쓴다: 효과 → sfx, 방 공기 → amb, 선율 → music, 길게 누르기 → ui.
+import * as E from './sound/engine.js'
+let ctx, bus, amb, mus, ui, air, music, phrase = 0
+const LEVEL=.58
 
-let vol=1
-export function setVolume(v){vol=v;if(ctx)bus.gain.setTargetAtTime(muted?0:.58*vol,ctx.currentTime,.04)}
-export function mute(value) {
-  muted = value
-  if (ctx) bus.gain.setTargetAtTime(muted ? 0 : .58*vol, ctx.currentTime, .04)
-}
+// 음량·음소거는 엔진 전체(마스터)에 건다. main.js가 부르는 이름은 그대로 둔다.
+export function setVolume(v){E.setVolume('master',v)}
+export function mute(value){E.mute(value)}
 
 function init() {
-  ctx = new AudioContext()
-  bus = ctx.createGain()
-  bus.gain.value = muted ? 0 : .58*vol
-  bus.connect(ctx.destination)
+  ctx = E.context()
+  bus = E.out('sfx',LEVEL)
+  amb = E.out('amb',LEVEL)
+  mus = E.out('music',LEVEL)
+  ui = E.out('ui',LEVEL)
   air = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate)
   const data = air.getChannelData(0)
   for (let i=0; i<data.length; i++) data[i] = Math.random()*2-1
@@ -25,12 +26,12 @@ function init() {
     const gain=ctx.createGain()
     gain.gain.value=0
     gain.gain.setTargetAtTime(level,ctx.currentTime,.65)
-    src.connect(filter).connect(gain).connect(bus)
+    src.connect(filter).connect(gain).connect(amb)
     src.start()
   }
 }
 
-function play(hz,vol,length,delay=0,end=hz,attack=.005,noise=false) {
+function play(hz,vol,length,delay=0,end=hz,attack=.005,noise=false,dest=bus) {
   const t=ctx.currentTime+delay
   const src=noise?ctx.createBufferSource():ctx.createOscillator()
   const env=ctx.createGain()
@@ -51,30 +52,29 @@ function play(hz,vol,length,delay=0,end=hz,attack=.005,noise=false) {
   env.gain.setValueAtTime(0,t)
   env.gain.linearRampToValueAtTime(vol,t+attack)
   env.gain.exponentialRampToValueAtTime(.00001,t+length)
-  env.connect(bus)
+  env.connect(dest)
   src.start(t,noise?Math.random():0)
   src.stop(t+length+.02)
 }
 
 function key(midi,delay,vol=.1) {
   const hz=440*2**((midi-69)/12)
-  play(hz,vol,4.4,delay,hz,.019)
-  play(hz*1.0015,vol*.38,4.9,delay+.013)
-  play(hz*2.003,vol*.28,2.4,delay)
-  play(hz*3.01,vol*.09,1.35,delay)
-  play(hz,vol*.18,4,delay+.34,hz,.12)
+  play(hz,vol,4.4,delay,hz,.019,false,mus)
+  play(hz*1.0015,vol*.38,4.9,delay+.013,hz*1.0015,.005,false,mus)
+  play(hz*2.003,vol*.28,2.4,delay,hz*2.003,.005,false,mus)
+  play(hz*3.01,vol*.09,1.35,delay,hz*3.01,.005,false,mus)
+  play(hz,vol*.18,4,delay+.34,hz,.12,false,mus)
 }
 
 function melody() {
-  if (muted || document.hidden || ctx.state!=='running') return
+  if (E.isMuted() || document.hidden || ctx.state!=='running') return
   const notes=[[50,57,64,66,69],[47,54,61,66,69],[43,50,59,62,69],[45,52,59,64,61]][phrase++%4]
   notes.forEach((n,i)=>key(n,[0,.41,1.05,1.86,3.24][i],.058))
 }
 
 export function sound(name) {
-  if (!window.AudioContext) return
-  if (!ctx) init()
-  if (ctx.state==='suspended') ctx.resume().catch(()=>{})
+  if (!E.ready()) return
+  if (!bus) init()
   switch(name) {
     case 'start':
       play(265,.052,1.45,0,270,.1)
@@ -147,9 +147,8 @@ export function sound(name) {
 // 길게 누르기 소리. 진행률 f(0..1)를 프레임마다 받는다. 1이면 완료음, 중간에 0이 오면 실패음.
 let tone,toneGain,held=0
 export function hold(f) {
-  if (!window.AudioContext) return
-  if (!ctx) init()
-  if (ctx.state==='suspended') ctx.resume().catch(()=>{})
+  if (!E.ready()) return
+  if (!bus) init()
   const t=ctx.currentTime,was=held
   held=f>0&&f<1?f:0
   if (held) {
@@ -157,21 +156,21 @@ export function hold(f) {
       tone=ctx.createOscillator();tone.type='triangle'
       const lp=ctx.createBiquadFilter();lp.frequency.value=1500
       toneGain=ctx.createGain();toneGain.gain.value=0
-      tone.connect(lp).connect(toneGain).connect(bus);tone.start()
+      tone.connect(lp).connect(toneGain).connect(ui);tone.start()
     }
     tone.frequency.setTargetAtTime(196*2**(f*1.6),t,.03)
     toneGain.gain.setTargetAtTime(.018+.03*f,t,.05)
-    if (was<.5&&f>=.5) play(2100,.06,.06,0,1700,.002)
+    if (was<.5&&f>=.5) play(2100,.06,.06,0,1700,.002,false,ui)
     return
   }
   if (tone) { toneGain.gain.setTargetAtTime(0,t,.015);tone.stop(t+.12);tone=null }
   if (f>=1) {
-    play(150,.16,.16,0,52)
-    play(1046.5,.075,.55,.01,1046.5,.004)
-    play(1568,.06,.7,.07,1568,.004)
-    play(2093,.03,.8,.12,2093,.006)
+    play(150,.16,.16,0,52,.005,false,ui)
+    play(1046.5,.075,.55,.01,1046.5,.004,false,ui)
+    play(1568,.06,.7,.07,1568,.004,false,ui)
+    play(2093,.03,.8,.12,2093,.006,false,ui)
   } else if (was>.06) {
-    play(330*2**(was*1.6),.06,.26,0,110)
-    play(700,.035,.2,0,240,.006,true)
+    play(330*2**(was*1.6),.06,.26,0,110,.005,false,ui)
+    play(700,.035,.2,0,240,.006,true,ui)
   }
 }

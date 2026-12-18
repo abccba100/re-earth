@@ -1,24 +1,23 @@
 // 재배등 사건 전용 합성음: 웅웅거림, 충돌, 스파크, 유리 깨짐, 차단기, 점등 더듬거림.
-// audio.js가 버스를 내보내지 않아서 따로 문맥을 만들고, setMuted()로 음소거를 따른다.
-let ctx,bus,noise,hum,muted=false,unlocked=false
+// 문맥은 소리 엔진(sound/engine.js) 하나를 쓴다: 사건 소리 → sfx, 웅웅거림 → amb.
+// 사용자 입력 전에는 소리를 내지 않는다(자동재생 정책, 엔진이 맡음).
+import * as E from './sound/engine.js'
+let ctx,bus,amb,noise,hum
 const LEVEL=.62
-// 사용자 입력 전에는 문맥을 만들지 않는다(자동재생 정책)
-for(const e of ['pointerdown','keydown'])globalThis.addEventListener?.(e,()=>{unlocked=true;if(ctx?.state==='suspended')ctx.resume().catch(()=>{})},{capture:true})
-let vol=1
-export function setMuted(v){muted=!!v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL*vol,ctx.currentTime,.04)}
-export function setVolume(v){vol=v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL*vol,ctx.currentTime,.04)}
+// 음량·음소거는 엔진 전체(마스터)에 건다. main.js가 부르는 이름은 그대로 둔다.
+export function setMuted(v){E.mute(v)}
+export function setVolume(v){E.setVolume('master',v)}
 function ready(){
- if(!unlocked)return false
- if(!ctx){
-  ctx=new AudioContext();bus=ctx.createGain();bus.gain.value=muted?0:LEVEL*vol;bus.connect(ctx.destination)
+ if(!E.ready())return false
+ if(!bus){
+  ctx=E.context();bus=E.out('sfx',LEVEL);amb=E.out('amb',LEVEL)
   noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const d=noise.getChannelData(0);let b=0
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
   // 두 번째 절반은 갈색 잡음(낮은 우르릉용)
   for(let i=d.length>>1;i<d.length;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*3.5}
  }
- if(ctx.state==='suspended')ctx.resume().catch(()=>{})
- return ctx.state!=='closed'&&!document.hidden
+ return !document.hidden
 }
 const now=()=>ctx.currentTime
 function env(g,t,a,peak,len,curve=1){
@@ -49,7 +48,7 @@ export function setHum(level,dist=2){
   o1.type='sawtooth';o1.frequency.value=120;o2.type='square';o2.frequency.value=240.4;o3.type='sine';o3.frequency.value=60
   const m=ctx.createGain();m.gain.value=.25;o2.connect(m)
   const lo=ctx.createGain();lo.gain.value=1.6;o3.connect(lo)
-  o1.connect(f);m.connect(f);lo.connect(f);f.connect(g).connect(bus)
+  o1.connect(f);m.connect(f);lo.connect(f);f.connect(g).connect(amb)
   for(const o of [o1,o2,o3])o.start()
   hum={g,f}
  }

@@ -1,23 +1,22 @@
 // 2장 합성음: 밸브 삐걱임·배관 울림·물 흐름·안전 밸브 분출, 양액 거품, 폭풍 경보·환기창 철컹.
-// lampaudio.js처럼 따로 문맥을 만들고 setMuted()로 음소거를 따른다.
-let ctx,bus,noise,muted=false,unlocked=false
+// 문맥은 소리 엔진(sound/engine.js) 하나를 쓴다: 사건·밸브 소리 → sfx, 바람 → amb, 양액 확인음 → ui.
+import * as E from './sound/engine.js'
+let ctx,bus,amb,ui,noise
 const LEVEL=.6
-for(const e of ['pointerdown','keydown'])globalThis.addEventListener?.(e,()=>{unlocked=true;if(ctx?.state==='suspended')ctx.resume().catch(()=>{})},{capture:true})
-let vol=1
-export function setMuted(v){muted=!!v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL*vol,ctx.currentTime,.04)}
-export function setVolume(v){vol=v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL*vol,ctx.currentTime,.04)}
+// 음량·음소거는 엔진 전체(마스터)에 건다. main.js가 부르는 이름은 그대로 둔다.
+export function setMuted(v){E.mute(v)}
+export function setVolume(v){E.setVolume('master',v)}
 function ready(){
- if(!unlocked||!globalThis.AudioContext)return false
- if(!ctx){
-  ctx=new AudioContext();bus=ctx.createGain();bus.gain.value=muted?0:LEVEL*vol;bus.connect(ctx.destination)
+ if(!E.ready())return false
+ if(!bus){
+  ctx=E.context();bus=E.out('sfx',LEVEL);amb=E.out('amb',LEVEL);ui=E.out('ui',LEVEL)
   noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const d=noise.getChannelData(0);let b=0
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
   // 뒤쪽 절반은 갈색 잡음(낮은 울림용)
   for(let i=d.length>>1;i<d.length;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*3.5}
  }
- if(ctx.state==='suspended')ctx.resume().catch(()=>{})
- return ctx.state!=='closed'
+ return true
 }
 const now=()=>ctx.currentTime
 function env(g,t,a,peak,len){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.setTargetAtTime(0,t+a,len/4);return g}
@@ -29,18 +28,18 @@ function burst(t,{peak=.3,a=.002,len=.1,type='highpass',freq=2000,q=.7,brown=fal
  const half=noise.duration/2,off=(brown?half:0)+Math.random()*Math.max(0,half-len-.05)
  s.start(t,off,len+.3)
 }
-function tone(t,{hz,to,peak=.2,a=.004,len=.3,type='sine'}){
+function tone(t,{hz,to,peak=.2,a=.004,len=.3,type='sine',out=bus}){
  const o=ctx.createOscillator(),g=ctx.createGain()
  o.type=type;o.frequency.setValueAtTime(hz,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+len)
- o.connect(env(g,t,a,peak,len)).connect(bus);o.start(t);o.stop(t+len*1.6+.05)
+ o.connect(env(g,t,a,peak,len)).connect(out);o.start(t);o.stop(t+len*1.6+.05)
 }
 // 끝나지 않는 잡음 한 줄(필터·크기만 바꿔 쓴다)
-function loop(type,freq,q,brown){
+function loop(type,freq,q,brown,out=bus){
  const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain()
  s.buffer=noise;s.loop=true
  if(brown){s.loopStart=noise.duration/2;s.loopEnd=noise.duration}
  f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=0
- s.connect(f).connect(g).connect(bus);s.start(0,brown?noise.duration/2:0)
+ s.connect(f).connect(g).connect(out);s.start(0,brown?noise.duration/2:0)
  return{f,g}
 }
 
@@ -117,8 +116,8 @@ export function pour(kind='a'){
 export function blip(ok=true){
  if(!ready())return
  const t=now()
- if(ok){tone(t,{hz:660,peak:.05,len:.12,type:'square'});tone(t+.11,{hz:990,peak:.05,len:.22,type:'square'})}
- else{tone(t,{hz:220,peak:.05,len:.18,type:'square'});tone(t+.14,{hz:185,peak:.05,len:.28,type:'square'})}
+ if(ok){tone(t,{hz:660,peak:.05,len:.12,type:'square',out:ui});tone(t+.11,{hz:990,peak:.05,len:.22,type:'square',out:ui})}
+ else{tone(t,{hz:220,peak:.05,len:.18,type:'square',out:ui});tone(t+.14,{hz:185,peak:.05,len:.28,type:'square',out:ui})}
 }
 
 // ── 폭풍 ──
@@ -136,7 +135,7 @@ let wind=null
 export function windLoop(level=0){
  if(!ready())return
  const t=now()
- if(!wind)wind={a:loop('bandpass',500,1.2,false),b:loop('lowpass',160,.7,true)}
+ if(!wind)wind={a:loop('bandpass',500,1.2,false,amb),b:loop('lowpass',160,.7,true,amb)}
  const k=Math.max(0,Math.min(1,level)),gust=.75+.25*Math.sin(t*.9)*Math.sin(t*.37)
  wind.a.g.gain.setTargetAtTime(.05*k*gust,t,.3)
  wind.a.f.frequency.setTargetAtTime(380+500*gust*k,t,.4)

@@ -1,29 +1,28 @@
 // 3장 합성음: 통로 공기·물방울·쇠 삐걱임, 비상등 차단기, 정비 해치, 단말기 타자, 미닫이문,
 // 산소 발생기(기동·회전), 기동 전류 경보, 배전반 계전기, 기억 장치 차단, 본잎, 모스 신호, 기밀문 쉬익.
-// c2audio.js처럼 따로 문맥을 만들고 setMuted()로 음소거를 따른다.
+// 문맥은 소리 엔진(sound/engine.js) 하나를 쓴다: 사건 소리 → sfx, 통로 공기·발생기 웅웅 → amb,
+// 단말기 타자 → ui, 본잎·기억 차단 선율 → music.
 // 계속 도는 소리(corridorAmbience, generatorHum, surgeAlarm)는 켜 둔 상태를 기억했다가
-// 사용자가 처음 누르거나 클릭해 소리가 풀리는 순간 시작한다.
-let ctx,bus,noise,muted=false,unlocked=false
+// 사용자가 처음 누르거나 클릭해 소리가 풀리는 순간(엔진의 onUnlock) 시작한다.
+import * as E from './sound/engine.js'
+let ctx,bus,amb,ui,mus,noise
 const LEVEL=.6
 const want={amb:false,gen:false,alarm:false}
-for(const e of ['pointerdown','keydown'])globalThis.addEventListener?.(e,()=>{
- const first=!unlocked;unlocked=true
- if(ctx?.state==='suspended')ctx.resume().catch(()=>{})
- if(first)setTimeout(sync,0)
-},{capture:true})
-export function setMuted(v){muted=!!v;if(ctx)bus.gain.setTargetAtTime(muted?0:LEVEL,ctx.currentTime,.04)}
+E.onUnlock(()=>sync())
+// 음량·음소거는 엔진 전체(마스터)에 건다.
+export function setMuted(v){E.mute(v)}
+export function setVolume(v){E.setVolume('master',v)}
 function ready(){
- if(!unlocked||!globalThis.AudioContext)return false
- if(!ctx){
-  ctx=new AudioContext();bus=ctx.createGain();bus.gain.value=muted?0:LEVEL;bus.connect(ctx.destination)
+ if(!E.ready())return false
+ if(!bus){
+  ctx=E.context();bus=E.out('sfx',LEVEL);amb=E.out('amb',LEVEL);ui=E.out('ui',LEVEL);mus=E.out('music',LEVEL)
   noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate)
   const d=noise.getChannelData(0);let b=0
   for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
   // 뒤쪽 절반은 갈색 잡음(낮은 울림용)
   for(let i=d.length>>1;i<d.length;i++){b=(b+.02*(Math.random()*2-1))/1.02;d[i]=b*3.5}
  }
- if(ctx.state==='suspended')ctx.resume().catch(()=>{})
- return ctx.state!=='closed'
+ return true
 }
 const now=()=>ctx.currentTime
 function env(g,t,a,peak,len){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.setTargetAtTime(0,t+a,len/4);return g}
@@ -50,14 +49,14 @@ function loop(type,freq,q,brown,out=bus){
  return{s,f,g}
 }
 function osc(type,hz,out){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=hz;g.gain.value=0;o.connect(g).connect(out);o.start();return{o,g}}
-// 짧은 울림(통로 메아리): 지연 두 번
-let echo=null
-function room(){
- if(echo)return echo
+// 짧은 울림(통로 메아리): 지연 두 번. 내보낼 버스마다 하나씩 만든다(기본 sfx)
+const echoes=new Map()
+function room(dest=bus){
+ if(echoes.has(dest))return echoes.get(dest)
  const inp=ctx.createGain(),d1=ctx.createDelay(1),d2=ctx.createDelay(1),fb=ctx.createGain(),lp=ctx.createBiquadFilter()
  d1.delayTime.value=.19;d2.delayTime.value=.31;fb.gain.value=.34;lp.type='lowpass';lp.frequency.value=1800
- inp.connect(bus);inp.connect(d1);d1.connect(lp);lp.connect(fb);fb.connect(d2);d2.connect(d1);lp.connect(bus)
- echo=inp;return inp
+ inp.connect(dest);inp.connect(d1);d1.connect(lp);lp.connect(fb);fb.connect(d2);d2.connect(d1);lp.connect(dest)
+ echoes.set(dest,inp);return inp
 }
 function sync(){corridorAmbience(want.amb);generatorHum(want.gen);surgeAlarm(want.alarm)}
 
@@ -69,8 +68,8 @@ export function corridorAmbience(on=true){
  if(!ready())return
  const t=now()
  if(on&&!amb){
-  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=220;lp.connect(bus)
-  const a=osc('sawtooth',50,lp),b=osc('sine',100.6,bus),air=loop('lowpass',180,.5,true),hiss=loop('bandpass',900,.4,false)
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=220;lp.connect(amb)
+  const a=osc('sawtooth',50,lp),b=osc('sine',100.6,amb),air=loop('lowpass',180,.5,true,amb),hiss=loop('bandpass',900,.4,false,amb)
   a.g.gain.setTargetAtTime(.05,t,1.2);b.g.gain.setTargetAtTime(.018,t,1.2);air.g.gain.setTargetAtTime(.2,t,1.5);hiss.g.gain.setTargetAtTime(.008,t,1.5)
   amb={parts:[a,b,air,hiss],timers:[]}
   const drip=()=>{if(!amb)return;dripOnce();amb.timers[0]=setTimeout(drip,1800+Math.random()*4200)}
@@ -83,14 +82,14 @@ export function corridorAmbience(on=true){
  }
 }
 function dripOnce(){
- if(!ready()||muted)return
- const t=now(),r=room(),f=1100+Math.random()*900,p=.02+Math.random()*.03
+ if(!ready()||E.isMuted())return
+ const t=now(),r=room(amb),f=1100+Math.random()*900,p=.02+Math.random()*.03
  tone(t,{hz:f,to:f*2.2,peak:p,a:.002,len:.06,out:r})
  tone(t+.004,{hz:f*.5,to:f*.9,peak:p*.6,a:.002,len:.05,type:'triangle',out:r})
 }
 function creakOnce(){
- if(!ready()||muted)return
- const t=now(),r=room(),hz=70+Math.random()*50
+ if(!ready()||E.isMuted())return
+ const t=now(),r=room(amb),hz=70+Math.random()*50
  burst(t,{peak:.05,a:.25,len:1.2,type:'bandpass',freq:260+Math.random()*200,to:160,q:6,out:r})
  tone(t,{hz,to:hz*.8,peak:.02,a:.3,len:1.1,type:'sawtooth',out:r})
 }
@@ -139,8 +138,8 @@ let lastTick=0
 export function terminalType(){
  if(!ready())return
  const t=now();if(t-lastTick<.03)return;lastTick=t
- burst(t,{peak:.035+Math.random()*.02,a:.0005,len:.012,type:'bandpass',freq:3200+Math.random()*1400,q:2.5})
- if(Math.random()<.4)tone(t,{hz:1900+Math.random()*300,peak:.008,a:.001,len:.02,type:'square'})
+ burst(t,{peak:.035+Math.random()*.02,a:.0005,len:.012,type:'bandpass',freq:3200+Math.random()*1400,q:2.5,out:ui})
+ if(Math.random()<.4)tone(t,{hz:1900+Math.random()*300,peak:.008,a:.001,len:.02,type:'square',out:ui})
 }
 
 // ── 미닫이문: 모터 윙 + 레일 끌림 + 끝에 쿵 ──
@@ -183,8 +182,8 @@ export function generatorHum(on=true){
  if(!ready())return
  const t=now()
  if(on&&!gen){
-  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=520;lp.connect(bus)
-  const a=osc('sawtooth',150,lp),b=osc('sine',75,bus),c=osc('triangle',301,bus),air=loop('bandpass',650,.9,false)
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=520;lp.connect(amb)
+  const a=osc('sawtooth',150,lp),b=osc('sine',75,amb),c=osc('triangle',301,amb),air=loop('bandpass',650,.9,false,amb)
   const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=6.2;lg.gain.value=1.4;lfo.connect(lg).connect(a.o.frequency);lfo.start()
   a.g.gain.setTargetAtTime(.045,t,.4);b.g.gain.setTargetAtTime(.06,t,.4);c.g.gain.setTargetAtTime(.008,t,.4);air.g.gain.setTargetAtTime(.05,t,.6)
   gen={parts:[a,b,c,air],lfo}
@@ -227,7 +226,7 @@ export function applyClunk(){
 // 기억 장치 차단: 부드럽게 내려가는 음 + 데이터가 바스러지는 지직임. 조용하고 슬프게
 export function memoryOff(){
  if(!ready())return
- const t=now(),r=room()
+ const t=now(),r=room(mus)
  // 내려가는 다섯 음(라 단조 쪽으로)
  const notes=[880,784,659,587,440]
  notes.forEach((hz,i)=>{tone(t+i*.32,{hz,to:hz*.995,peak:.05-i*.006,a:.02,len:.9,type:'sine',out:r});tone(t+i*.32,{hz:hz*2,peak:.008,a:.02,len:.5,type:'triangle',out:r})})
@@ -241,7 +240,7 @@ export function memoryOff(){
 // ── 본잎: 따뜻한 화음이 천천히 ──
 export function sprout(){
  if(!ready())return
- const t=now(),r=room()
+ const t=now(),r=room(mus)
  // 바장조 add9: F3 C4 A4 G5 + 위에 C6 한 번
  const ch=[[174.6,.05],[261.6,.045],[440,.04],[784,.02]]
  ch.forEach(([hz,p],i)=>{tone(t+i*.12,{hz,peak:p,a:.5,len:3.2,type:'triangle',out:r});tone(t+i*.12,{hz:hz*1.003,peak:p*.6,a:.6,len:3,type:'sine',out:r})})

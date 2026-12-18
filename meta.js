@@ -38,10 +38,10 @@ export const RECORDS={
 }
 const RECORD_IDS=new Set(Object.values(RECORDS).flat().map(r=>r.id))
 
-// 설정 범위. subtitle은 세 단계(작게·보통·크게) 중 가장 가까운 값으로 맞춘다.
-export const SETTING_RANGE={sens:[.3,2.5,.05],fov:[55,85,1],volume:[0,1,.05]}
+// 설정 범위. volume은 전체, volSfx·volAmb·volMusic은 버스별(효과·환경·음악) 음량. subtitle은 세 단계(작게·보통·크게) 중 가장 가까운 값으로 맞춘다.
+export const SETTING_RANGE={sens:[.3,2.5,.05],fov:[55,85,1],volume:[0,1,.05],volSfx:[0,1,.05],volAmb:[0,1,.05],volMusic:[0,1,.05]}
 export const SUBTITLE_SIZES=[.9,1,1.15]
-export const defaultSettings=()=>({sens:1,invertY:false,fov:64,volume:1,subtitle:1,bob:true})
+export const defaultSettings=()=>({sens:1,invertY:false,fov:64,volume:1,volSfx:1,volAmb:1,volMusic:1,subtitle:1,bob:true})
 export const defaultMeta=()=>({version:1,unlocked:[1],best:{},achievements:{},records:{},counters:{},settings:defaultSettings()})
 
 const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v)

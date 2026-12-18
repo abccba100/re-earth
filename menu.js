@@ -151,7 +151,8 @@ export function createMenu({getMeta,setMeta,onContinue,onChapter,onSettings,canC
    onSettings?.({...cur})
    render()
   }
-  const fmt={sens:v=>v.toFixed(2)+'×',fov:v=>v+'°',volume:v=>Math.round(v*100)+'%'}
+  const pct=v=>Math.round(v*100)+'%'
+  const fmt={sens:v=>v.toFixed(2)+'×',fov:v=>v+'°',volume:pct,volSfx:pct,volAmb:pct,volMusic:pct}
   const rows={}
   const slider=(k,label,note)=>{
    const [lo,hi,step]=SETTING_RANGE[k]
@@ -189,6 +190,9 @@ export function createMenu({getMeta,setMeta,onContinue,onChapter,onSettings,canC
   toggle('bob','화면 흔들림','걸음·충격 흔들림. 멀미가 나면 꺼 주세요')
   body.append(h('div','mm-grp','<small>AUDIO · TEXT</small>소리와 글자'))
   slider('volume','전체 음량')
+  slider('volSfx','효과음','손·문·장비 소리')
+  slider('volAmb','환경음','벙커 공기·바람·기계 웅웅거림')
+  slider('volMusic','음악')
   seg()
   const preview=h('div','mm-preview','<small>▥　EVO　/　07</small><div>광합성 반응 확인. 이 신호를 마지막으로 기록한 건… 127년 전입니다.</div>')
   body.append(preview)

@@ -1,12 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {loadMeta,defaultMeta,unlock,award,collect,setSetting,bump,setBest,chapterStats,platesRead,isUnlocked,
- ACHIEVEMENTS,RECORDS,PLATES,CHAPTERS,SUBTITLE_SIZES} from './meta.js'
+ ACHIEVEMENTS,RECORDS,PLATES,CHAPTERS,SUBTITLE_SIZES,SETTING_RANGE} from './meta.js'
 
 test('기본 메타: 1장만 열림, 설정 기본값',()=>{
  const m=defaultMeta()
  assert.deepEqual(m.unlocked,[1])
- assert.deepEqual(m.settings,{sens:1,invertY:false,fov:64,volume:1,subtitle:1,bob:true})
+ assert.deepEqual(m.settings,{sens:1,invertY:false,fov:64,volume:1,volSfx:1,volAmb:1,volMusic:1,subtitle:1,bob:true})
  assert.deepEqual(m.achievements,{})
  assert.deepEqual(m.records,{})
 })
@@ -28,14 +28,14 @@ test('loadMeta: 잘못된 칸은 버리고 나머지는 살린다',()=>{
   records:{j01:true,j02:1,zzz:true,plate07:true},
   counters:{wait:2,bad:-1,f:1.5},
   best:{1:300,2:-5},
-  settings:{sens:9,fov:'wide',volume:-1,subtitle:1.1,invertY:'yes',bob:false,extra:1}
+  settings:{sens:9,fov:'wide',volume:-1,volSfx:.33,volAmb:'loud',volMusic:7,subtitle:1.1,invertY:'yes',bob:false,extra:1}
  }))
  assert.deepEqual(m.unlocked,[1,3])
  assert.deepEqual(m.achievements,{ch1:5})
  assert.deepEqual(m.records,{j01:true})
  assert.deepEqual(m.counters,{wait:2})
  assert.deepEqual(m.best,{1:300})
- assert.deepEqual(m.settings,{sens:2.5,invertY:false,fov:64,volume:0,subtitle:1.15,bob:false})
+ assert.deepEqual(m.settings,{sens:2.5,invertY:false,fov:64,volume:0,volSfx:.35,volAmb:1,volMusic:1,subtitle:1.15,bob:false})
 })
 
 test('unlock: 범위 안만 열고, 중복 없이 정렬, 원본 불변',()=>{
@@ -130,4 +130,21 @@ test('chapterStats: 장별 기록·업적 집계',()=>{
  assert.deepEqual(chapterStats(m,2),{records:[2,3],achievements:[1,3]})
  assert.deepEqual(chapterStats(m,3),{records:[0,14],achievements:[0,4]})
  assert.deepEqual(chapterStats(m,1),{records:[0,1],achievements:[0,4]})
+})
+
+test('버스별 음량(효과·환경·음악): 0~1, 0.05 단위, 기본 1',()=>{
+ const m=defaultMeta()
+ for(const k of ['volSfx','volAmb','volMusic']){
+  assert.equal(m.settings[k],1)
+  assert.deepEqual(SETTING_RANGE[k],[0,1,.05])
+  assert.equal(setSetting(m,k,-.2).settings[k],0)
+  assert.equal(setSetting(m,k,1.4).settings[k],1)
+  assert.equal(setSetting(m,k,.42).settings[k],.4)
+  assert.equal(setSetting(m,k,'.5'),m)
+ }
+ // 옛 메타(키 없음)를 읽으면 기본 1로 채운다
+ const old=loadMeta(JSON.stringify({settings:{volume:.3}}))
+ assert.equal(old.settings.volume,.3)
+ assert.equal(old.settings.volSfx,1)
+ assert.equal(old.settings.volMusic,1)
 })

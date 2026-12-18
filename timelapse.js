@@ -3,6 +3,7 @@
 // createTimelapse({camera,getPlantPos,scene?,muted?}) → {start,stop,active,update,afterRender}
 import * as T from 'three'
 import {growth} from './game.js'
+import * as E from './sound/engine.js'
 
 const GROW=300           // game.js growth(): 심은 뒤 300초에 1
 const DAYS=36            // 화면에 보이는 재배 일수 (Day 1 → Day 36). 낮밤이 깜빡이지 않고 숨 쉬듯 보이는 한계
@@ -74,12 +75,13 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
  const NIGHT=new T.Color(0x07080c),DUST=new T.Color(0x3a2612)
 
  // ── 낮게 깔리는 소리: 저음 두 줄 + 바람 소음 + 하루마다 작은 똑딱 ──
+ // 문맥은 소리 엔진 하나를 쓴다: 저음·바람 → amb 버스, 똑딱 → ui 버스
  let ac=null,bus=null
  function audioOn(){
-  if(muted()||!window.AudioContext)return
+  if(muted()||!E.ready())return
   try{
-   ac??=new AudioContext();if(ac.state==='suspended')ac.resume()
-   bus=ac.createGain();bus.gain.value=0;bus.connect(ac.destination)
+   ac=E.context()
+   bus=ac.createGain();bus.gain.value=0;bus.connect(E.bus('amb'))
    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;lp.connect(bus)
    for(const [f,v] of [[55,.5],[82.6,.28],[110.3,.12]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g).connect(lp);o.start();bus._o=(bus._o||[]).concat(o)}
    const n=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=n.getChannelData(0);let b=0
@@ -100,7 +102,7 @@ export function createTimelapse({camera,getPlantPos,scene=null,muted=()=>false}=
   if(!bus||!ac)return
   const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime
   o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(1e-4,t+len)
-  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len+.05)
+  o.connect(g).connect(E.bus('ui'));o.start(t);o.stop(t+len+.05)
  }
 
  // ── 기록 한 줄 ──
