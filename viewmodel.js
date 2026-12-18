@@ -125,6 +125,8 @@ export function createViewmodel(camera,scene,renderer){
  const gg=new T.BufferGeometry();gg.setAttribute('position',new T.BufferAttribute(new Float32Array(grainP.n*3).fill(-50),3))
  const grains=new T.Points(gg,new T.PointsMaterial({color:0x5e4430,size:.003,sizeAttenuation:true}))
  const drops=new T.InstancedMesh(new T.SphereGeometry(1,6,4),new T.MeshStandardMaterial({color:0x9fb2b4,roughness:.05,metalness:0,transparent:true,opacity:.42,depthWrite:false}),dropP.n)
+ // 시작할 때 모든 조각을 크기 0으로: 그대로 두면 단위 행렬이라 원점에 1 m 흰 덩어리가 보인다
+ { const z=new T.Matrix4().makeScale(0,0,0); for(let i=0;i<clumpP.n;i++)clumps.setMatrixAt(i,z); for(let i=0;i<dropP.n;i++)drops.setMatrixAt(i,z) }
  for(const o of [clumps,grains,drops]){o.frustumCulled=false;fx.add(o)}
  const puffs=[...Array(10)].map(()=>{const s=new T.Sprite(new T.SpriteMaterial({map:tx.puff,color:0x6d5a47,transparent:true,opacity:0,depthWrite:false}));s.visible=false;fx.add(s);return {s,t:9,life:1,x:0,y:0,z:0,sz:.1}})
  let puffI=0
