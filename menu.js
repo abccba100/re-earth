@@ -1,6 +1,6 @@
 // 타이틀 메뉴 확장: 장 선택·설정·업적 화면, 업적 알림, 장 제목 카드, 저장 표시.
 // 규칙(해금·집계·설정 검증)은 meta.js에 두고 여기서는 화면만 만든다.
-import {CHAPTERS,ACHIEVEMENTS,SETTING_RANGE,SUBTITLE_SIZES,defaultSettings,setSetting,chapterStats,isUnlocked,achievementById} from './meta.js'
+import {CHAPTERS,ACHIEVEMENTS,SETTING_RANGE,SUBTITLE_SIZES,defaultSettings,setSetting,chapterStats,isUnlocked,achievementById,STRANDS} from './meta.js'
 import './menu.css'
 
 const h=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e}
@@ -34,7 +34,7 @@ const LOCK='<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="c
 // 자막 크기는 CSS 변수 하나로 바로 반영한다(main.js가 따로 할 일 없음)
 export function applySubtitle(v){document.body.style.setProperty('--sub',String(v))}
 
-export function createMenu({getMeta,setMeta,onContinue,onChapter,onSettings,canContinue=()=>false,continueLabel=()=>'',onClose}={}){
+export function createMenu({getMeta,setMeta,onContinue,onChapter,onNew,onSettings,canContinue=()=>false,continueLabel=()=>'',onClose}={}){
  const meta=()=>getMeta()
  let layer=null,opener=null
  applySubtitle(meta().settings.subtitle)
@@ -94,16 +94,28 @@ export function createMenu({getMeta,setMeta,onContinue,onChapter,onSettings,canC
    const help=document.getElementById('help')
    const play=document.getElementById('play')
    const mk=(id,text,fn)=>{const b=h('button','ghost mm-tb',text);b.id=id;b.type='button';b.onclick=fn;return b}
-   const btns=[mk('mmChapters','장 선택',chapterSelect),mk('mmSettings','설정',settings),mk('mmAch','업적',achievements)]
+   // S 데모: 장 선택 대신 「새로 시작」(이어할 저장이 있으면 확인을 받는다). 이어하기는 #play가 맡는다
+   const btns=[...(onNew?[mk('mmNew','새로 시작',newGame)]:[mk('mmChapters','장 선택',chapterSelect)]),mk('mmSettings','설정',settings),mk('mmAch','업적',achievements)]
    if(help){help.classList.add('mm-tb');help.after(row);row.append(help)}
    else play?.after(row)
    row.append(...btns)
    row.setAttribute('data-nav','');[...row.children].forEach(b=>b.setAttribute('data-item',''))
   }
+  const nb=row.querySelector('#mmNew');if(nb)nb.hidden=!canContinue()
   const m=meta(),got=Object.keys(m.achievements).length
   row.querySelector('#mmAch').innerHTML='업적 <em>'+got+'/'+ACHIEVEMENTS.length+'</em>'
  }
 
+ // ── 새로 시작: 저장을 지우기 전에 한 번 묻는다 ──
+ function newGame(){
+  const body=h('div','mm-confirm','<p>이 브라우저에 저장된 진행 상황이 사라집니다. 업적·설정은 남습니다.</p>')
+  const foot=h('div','mm-foot')
+  const yes=h('button','mm-cont','<span>처음부터 시작</span>');yes.type='button';yes.setAttribute('data-first','')
+  yes.onclick=()=>{close(true);onNew?.()}
+  const no=h('button','ghost mm-tb','취소');no.type='button';no.onclick=()=>close()
+  foot.append(yes,no)
+  open('confirm','NEW GAME　/　07','새로 시작할까요?',body,foot)
+ }
  // ── 장 선택 ──
  function chapterSelect(){
   const m=meta()
@@ -194,6 +206,16 @@ export function createMenu({getMeta,setMeta,onContinue,onChapter,onSettings,canC
   slider('volAmb','환경음','벙커 공기·바람·기계 웅웅거림')
   slider('volMusic','음악')
   seg()
+  // 위치 표시: 항상 / 고른 것만 / 끄기 (1일차 안내 중엔 늘 보임)
+  {
+   const r=h('div','mm-row-set')
+   r.innerHTML='<span class="mm-lab" id="mm-mklab">위치 표시<small>「할 수 있는 일」 목표 위치</small></span>'
+   const g=h('div','mm-seg');g.setAttribute('role','radiogroup');g.setAttribute('aria-labelledby','mm-mklab');g.setAttribute('data-nav','')
+   const opts=[['always','항상'],['picked','고른 것만'],['off','끄기']]
+   const bs=opts.map(([v,n])=>{const b=h('button',null,n);b.type='button';b.setAttribute('role','radio');b.setAttribute('data-item','');b.onclick=()=>commit('marker',v);return b})
+   g.append(...bs);r.append(g);body.append(r)
+   rows.marker=()=>bs.forEach((b,i)=>b.setAttribute('aria-checked',String(opts[i][0]===(cur.marker||'picked'))))
+  }
   const preview=h('div','mm-preview','<small>▥　EVO　/　07</small><div>광합성 반응 확인. 이 신호를 마지막으로 기록한 건… 127년 전입니다.</div>')
   body.append(preview)
   function render(){for(const f of Object.values(rows))f();preview.style.setProperty('--sub',cur.subtitle)}
@@ -222,7 +244,7 @@ export function createMenu({getMeta,setMeta,onContinue,onChapter,onSettings,canC
    tile.tabIndex=0
    tile.innerHTML='<div class="mm-ai">'+(secret?'<span>?</span>':icon(a.id))+'</div>'+
     '<div class="mm-at"><b>'+(secret?'???':esc(a.title))+'</b><span>'+(secret?'숨겨진 업적':esc(a.desc))+'</span></div>'+
-    '<div class="mm-ad">'+(have?date(m.achievements[a.id]):a.chapter?'CH.0'+a.chapter:'—')+'</div>'
+    '<div class="mm-ad">'+(have?date(m.achievements[a.id]):a.strand?STRANDS[a.strand]||'—':'—')+'</div>'
    grid.append(tile)
   }
   body.append(grid)

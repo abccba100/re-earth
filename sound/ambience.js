@@ -286,10 +286,11 @@ function sync(){
  a.setNight(want.night);a.setStorm(want.storm)
 }
 E.onUnlock(sync)
+// 같은 값이면 아무것도 하지 않는다(매 프레임 불러도 자동화 이벤트가 쌓이지 않게). 폭풍은 0.01 단위로 비교
 export const ambience={
- setZone(z){want.zone=z;sync()},
- setNight(on){want.night=!!on;sync()},
- setStorm(level){want.storm=Math.min(1,Math.max(0,Number(level)||0));sync()},
+ setZone(z){if(z===want.zone&&inst)return;want.zone=z;sync()},
+ setNight(on){on=!!on;if(on===want.night&&inst)return;want.night=on;sync()},
+ setStorm(level){const v=Math.round(Math.min(1,Math.max(0,Number(level)||0))*100)/100;if(v===want.storm&&inst)return;want.storm=v;sync()},
  stop(){want.zone=null;if(inst){inst.stop();inst=null;ictx=null}},
  state:()=>({...want}),
 }

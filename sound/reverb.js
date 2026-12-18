@@ -94,6 +94,20 @@ export function crossfadeSteps(fromOut=1,fromIn=0,steps=12){
 
 // ── 브라우저 쪽: 잔향 한 벌 ──
 // input에 보내면 지금 구역의 잔향이 dest로 나간다.
+// 임펄스 응답 공유 캐시: 구역·표본율마다 한 번만 계산한다(space와 ambience의 잔향 두 벌이 함께 쓴다)
+const IR=new Map()
+export function irData(zone,sampleRate){
+ const k=zone+'@'+sampleRate
+ if(!IR.has(k))IR.set(k,impulseData(irParams(zone),sampleRate,mulberry32(11+ZONES.indexOf(zone)*101)))
+ return IR.get(k)
+}
+// 소리가 풀린 뒤 한가할 때 구역 잔향을 하나씩 미리 계산(구역 첫 입장 끊김 방지)
+export function warmIR(sampleRate,zones=ZONES){
+ const list=zones.filter(z=>!IR.has(z+'@'+sampleRate))
+ const idle=globalThis.requestIdleCallback||(f=>setTimeout(f,60))
+ const next=()=>{const z=list.shift();if(z===undefined)return;irData(z,sampleRate);idle(next)}
+ idle(next)
+}
 export function createReverb(ctx,dest,{seed=11}={}){
  const input=ctx.createGain()
  const wet=ctx.createGain();wet.gain.value=0
@@ -108,7 +122,7 @@ export function createReverb(ctx,dest,{seed=11}={}){
  wet.connect(dest)
  function buffer(z){
   if(!cache.has(z)){
-   const [l,r]=impulseData(irParams(z),ctx.sampleRate,mulberry32(seed+ZONES.indexOf(z)*101))
+   const [l,r]=irData(z,ctx.sampleRate)
    const b=ctx.createBuffer(2,l.length,ctx.sampleRate)
    b.copyToChannel(l,0);b.copyToChannel(r,1)
    cache.set(z,b)

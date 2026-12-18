@@ -6,7 +6,7 @@ import {loadMeta,defaultMeta,unlock,award,collect,setSetting,bump,setBest,chapte
 test('기본 메타: 1장만 열림, 설정 기본값',()=>{
  const m=defaultMeta()
  assert.deepEqual(m.unlocked,[1])
- assert.deepEqual(m.settings,{sens:1,invertY:false,fov:64,volume:1,volSfx:1,volAmb:1,volMusic:1,subtitle:1,bob:true})
+ assert.deepEqual(m.settings,{sens:1,invertY:false,fov:64,volume:1,volSfx:1,volAmb:1,volMusic:1,subtitle:1,bob:true,marker:'picked'})
  assert.deepEqual(m.achievements,{})
  assert.deepEqual(m.records,{})
 })
@@ -17,25 +17,25 @@ test('loadMeta: 빈 값·깨진 JSON·배열·null이면 기본값',()=>{
 
 test('loadMeta: 저장한 메타를 그대로 되읽는다',()=>{
  let m=defaultMeta()
- m=unlock(m,2);m=award(m,'ch1',123).meta;m=collect(m,'j01').meta;m=setSetting(m,'fov',72);m=bump(m,'wait').meta;m=setBest(m,1,600)
+ m=unlock(m,2);m=award(m,'demo_end',123).meta;m=collect(m,'j01').meta;m=setSetting(m,'fov',72);m=bump(m,'wait').meta;m=setBest(m,1,600)
  assert.deepEqual(loadMeta(JSON.stringify(m)),m)
 })
 
 test('loadMeta: 잘못된 칸은 버리고 나머지는 살린다',()=>{
  const m=loadMeta(JSON.stringify({
   unlocked:[3,3,9,0,'2',2.5],
-  achievements:{ch1:5,nope:6,ch2:'x'},
+  achievements:{fuse:5,nope:6,ch1:7,demo_end:'x'},
   records:{j01:true,j02:1,zzz:true,plate07:true},
   counters:{wait:2,bad:-1,f:1.5},
   best:{1:300,2:-5},
-  settings:{sens:9,fov:'wide',volume:-1,volSfx:.33,volAmb:'loud',volMusic:7,subtitle:1.1,invertY:'yes',bob:false,extra:1}
+  settings:{sens:9,fov:'wide',volume:-1,volSfx:.33,volAmb:'loud',volMusic:7,subtitle:1.1,invertY:'yes',bob:false,extra:1,marker:'always'}
  }))
  assert.deepEqual(m.unlocked,[1,3])
- assert.deepEqual(m.achievements,{ch1:5})
+ assert.deepEqual(m.achievements,{fuse:5})
  assert.deepEqual(m.records,{j01:true})
  assert.deepEqual(m.counters,{wait:2})
  assert.deepEqual(m.best,{1:300})
- assert.deepEqual(m.settings,{sens:2.5,invertY:false,fov:64,volume:0,volSfx:.35,volAmb:1,volMusic:1,subtitle:1.15,bob:false})
+ assert.deepEqual(m.settings,{sens:2.5,invertY:false,fov:64,volume:0,volSfx:.35,volAmb:1,volMusic:1,subtitle:1.15,bob:false,marker:'always'})
 })
 
 test('unlock: 범위 안만 열고, 중복 없이 정렬, 원본 불변',()=>{
@@ -113,23 +113,29 @@ test('bump·setBest',()=>{
  assert.equal(setBest(m,1,-1),m)
 })
 
-test('목록: 업적 12개·id 중복 없음·느낌표 없음, 기록 장별 개수',()=>{
- assert.equal(ACHIEVEMENTS.length,12)
- assert.equal(new Set(ACHIEVEMENTS.map(a=>a.id)).size,12)
- for(const a of ACHIEVEMENTS){assert.ok(!/!/.test(a.title+a.desc));assert.ok(a.chapter>=0&&a.chapter<=3)}
+test('목록: S 업적 17개·id 중복 없음·느낌표 없음, 기록 23개',()=>{
+ assert.equal(ACHIEVEMENTS.length,17)
+ assert.equal(new Set(ACHIEVEMENTS.map(a=>a.id)).size,17)
+ for(const a of ACHIEVEMENTS){assert.ok(!/!/.test(a.title+a.desc));assert.ok([0,'wake','water','capsules'].includes(a.strand))}
  assert.ok(ACHIEVEMENTS.find(a=>a.id==='forgot').hidden)
- assert.deepEqual([RECORDS[1].length,RECORDS[2].length,RECORDS[3].length],[1,3,14])
- assert.ok(!RECORDS[3].some(r=>r.id==='plate07'))
+ for(const gone of ['ch1','ch2','ch3'])assert.ok(!ACHIEVEMENTS.some(a=>a.id===gone))
+ assert.equal(RECORDS.s.length,23)
+ assert.ok(!RECORDS.s.some(r=>r.id==='plate07'))
  assert.equal(CHAPTERS.length,3)
 })
 
-test('chapterStats: 장별 기록·업적 집계',()=>{
+test('chapterStats: 기록·줄기 업적 집계',()=>{
  let m=defaultMeta()
- assert.deepEqual(chapterStats(m,2),{records:[0,3],achievements:[0,3]})
- m=collect(m,'j02').meta;m=collect(m,'j04').meta;m=award(m,'ch2',1).meta;m=award(m,'patient',1).meta
- assert.deepEqual(chapterStats(m,2),{records:[2,3],achievements:[1,3]})
- assert.deepEqual(chapterStats(m,3),{records:[0,14],achievements:[0,4]})
- assert.deepEqual(chapterStats(m,1),{records:[0,1],achievements:[0,4]})
+ assert.deepEqual(chapterStats(m,'s').records,[0,23])
+ m=collect(m,'j02').meta;m=collect(m,'plate04').meta;m=award(m,'storm_clear',1).meta;m=award(m,'patient',1).meta
+ assert.deepEqual(chapterStats(m,'s').records,[2,23])
+ assert.deepEqual(chapterStats(m,'water').achievements,[1,3])
+})
+
+test('위치 표시 설정: 세 가지만',()=>{
+ const m=defaultMeta()
+ assert.equal(setSetting(m,'marker','off').settings.marker,'off')
+ assert.equal(setSetting(m,'marker','sometimes'),m)
 })
 
 test('버스별 음량(효과·환경·음악): 0~1, 0.05 단위, 기본 1',()=>{

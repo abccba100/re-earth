@@ -77,11 +77,17 @@ export function place(at,{bus='amb'}={}){
 }
 
 // 듣는 사람: position {x,y,z}, forward {x,y,z}(카메라가 보는 방향), up 기본 위쪽
+const lastL={x:NaN,y:0,z:0,fx:0,fy:0,fz:0}
 export function setListener(position,forward,up={x:0,y:1,z:0}){
  const ctx=E.context()
  if(!ctx||!position)return
  const L=ctx.listener,t=ctx.currentTime
  const f=forward||{x:0,y:0,z:-1}
+ // 위치 0.02 m 미만·방향 거의 그대로면 건너뛴다(매 프레임 불러도 자동화 이벤트가 쌓이지 않게)
+ const moved=Math.hypot(position.x-lastL.x,position.y-lastL.y,position.z-lastL.z)
+ const turned=Math.hypot(f.x-lastL.fx,f.y-lastL.fy,f.z-lastL.fz)
+ if(moved<.02&&turned<.01)return
+ Object.assign(lastL,{x:position.x,y:position.y,z:position.z,fx:f.x,fy:f.y,fz:f.z})
  if(L.positionX){
   setP(L.positionX,position.x,t);setP(L.positionY,position.y,t);setP(L.positionZ,position.z,t)
   setP(L.forwardX,f.x,t);setP(L.forwardY,f.y,t);setP(L.forwardZ,f.z,t)

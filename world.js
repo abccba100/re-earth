@@ -8,6 +8,9 @@ import {createPlant} from './plant.js'
 import {growth} from './game.js'
 import {beanGrowth,sunGrowth,chapterOf} from './game2.js'
 import {createChapter2Scene} from './chapter2-scene.js'
+import {createChapter3Scene} from './chapter3-scene.js'
+import {createCollapsed} from './zone-collapsed.js'
+import {createStorage} from './zone-storage.js'
 import {weather} from './weather.js'
 import {createLampEvent} from './lampevent.js'
 import {createViewmodel} from './viewmodel.js'
@@ -111,8 +114,25 @@ export function world(){
   ['pot','재배대',[0,1.22,-3.65]],['left','왼쪽 화분',[-.85,1.2,-3.65]],['right','오른쪽 화분',[.85,1.2,-3.65]],['door','온실',[0,1.6,5.9]],
   ['bench','종자 은행'],['lamp','재배등'],['window','관측창'],['plate','벙커 번호판']
  ].map(([key,name,point])=>({key,name,object3D:things[key],point:point||center(things[key])}))
- // 2장 대상은 chapter:2 표시: 1장 동안에는 조준·강조하지 않는다
+ // 온실 대상(chapter 2 표시: 온실이 열리기 전에는 조준·강조하지 않는다)
  for(const it of c2.interactables)interactables.push({...it,chapter:2})
+ // S 데모 구역: 중앙 통로·동면실·생명 유지실(c3), 무너진 통로(col), 정비고 창고(sto).
+ // 작업실과 이름이 겹치는 c3 대상(desk·panel)은 'c3.'를 붙여 구분한다.
+ const c3=createChapter3Scene(scene),col=createCollapsed(scene),sto=createStorage(scene)
+ for(const it of c3.interactables)interactables.push({...it,key:['desk','panel'].includes(it.key)?'c3.'+it.key:it.key,zone:it.key==='hatch'?'workroom':'corridor'})
+ for(const it of col.interactables)interactables.push({...it,zone:'collapsed'})
+ for(const it of sto.interactables)interactables.push({...it,zone:it.key==='storageDoor'?'corridor':'storage'})
+ // 간이침대(7번 캡슐을 끈 뒤에만 보임)
+ if(parts.cot)interactables.push({key:'cot',name:'간이침대',object3D:parts.cot,point:center(parts.cot),zone:'workroom'})
+ // 중앙 통로 바닥 부품 두 개(partM1·partM2): 3D 구역 모듈에 없어 여기서 작은 상자로 둔다
+ const partM={}
+ for(const [id,x,z,name] of [['partM1',-40.72,-6.2,'떨어진 계전기'],['partM2',-39.3,-8.9,'굴러온 베어링 상자']]){
+  const g=new T.Group();g.position.set(x,0,z);scene.add(g)
+  const m=new T.Mesh(new T.BoxGeometry(.22,.12,.16),weather(new T.MeshStandardMaterial({color:0x5a5f5a,roughness:.5,metalness:.6})));m.position.y=.06;g.add(m)
+  const led=new T.Mesh(new T.BoxGeometry(.04,.02,.02),new T.MeshBasicMaterial({color:0xffa040}));led.position.set(.06,.13,.05);g.add(led)
+  partM[id]=g
+  interactables.push({key:id,name,object3D:g,point:[x,.1,z],chapter:'s',zone:'corridor'})
+ }
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128
  const ctx=shadowCanvas.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
  grad.addColorStop(0,'#000e');grad.addColorStop(1,'#0000');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
@@ -145,13 +165,14 @@ export function world(){
  const fov=T.MathUtils.damp(camera.fov,baseFov-6*holding,8,dt)
  if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
  update(title?{soil:true}:s,time,holding);chamber(s,time);sky(time);equipment(title?{power:true,soil:true}:s,time)
- const ch2=!title&&chapterOf(s)===2&&s.c2,t2=s.elapsed||0
- c2.update(dt,time,ch2?s:{},{visible:!title&&!!s.done,growth:ch2?{bean:beanGrowth(s.c2,t2),sun:sunGrowth(s.c2,t2)}:{bean:0,sun:0},viewer:camera.position})
+ // S 보기: s.c2·s.c2growth를 main이 채워 준다(옛 장 저장 모양이 아님)
+ const t2=s.elapsed||0,ch2=!title&&(s.sview?!!s.c2:chapterOf(s)===2&&s.c2)
+ c2.update(dt,time,ch2?s:{},{visible:!title&&!!s.done&&s.ghVisible!==false,growth:s.c2growth||(ch2?{bean:beanGrowth(s.c2,t2),sun:sunGrowth(s.c2,t2)}:{bean:0,sun:0}),viewer:camera.position})
  vm.update(dt,time,title?{soil:true}:s)
- const g=title?1:growth(s,s.elapsed)
+ const g=title?1:s.pots?s.pots[0]:growth(s,s.elapsed)
  // 옆 화분: 막 심었으면(이번 판에 false→true) 손이 물러난 뒤 새싹이 천천히 올라온다. 불러온 저장은 바로 다 자란 모습
  for(const i of [1,2]){const on=!title&&!!s[i===1?'left':'right'];if(on&&!side[i].was&&side[i].seen)side[i].t=-1.1;if(on)side[i].t+=dt;side[i].was=on;side[i].seen=!title}
- plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s[i===1?'left':'right']?.27*Math.min(1,Math.max(0,side[i].t)/2.2)**.7:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
+ plants.forEach((p,i)=>{let a=i===0?g:(title?.25+i*.12:s.pots?s.pots[i]:s[i===1?'left':'right']?.27*Math.min(1,Math.max(0,side[i].t)/2.2)**.7:0);p.group.visible=a>0;if(a)p.update(a,time,!title&&i===0&&s.harvest,title?null:camera.position)})
  // 손에 쥔 토마토가 보이는 동안 그 열매는 줄기에서 감춘다(두 개로 보이지 않게)
  if(picked&&vm.holdingFruit)picked.visible=false
  if((shadowTick-=dt)<=0){shadowTick=.5;plants.forEach(p=>p.group.traverse(o=>{if(o.isMesh)o.castShadow=true}));composer&&(skip=[],scene.traverse(o=>{linear(o);const m=o.material;if(o.isSprite||o.isPoints||m&&(Array.isArray(m)?m.some(x=>x.transparent):m.transparent||m.isMeshBasicMaterial&&!m.depthWrite))skip.push(o)}))}
@@ -216,7 +237,7 @@ export function world(){
  }
  // 식물 찌르기: 흔들림 + 꽃가루
  function poke(i,time,strength=1){const p=plants[i];if(!p.group.visible)return;p.poke(time,strength);burst('pollen',time,[[0,-.85,.85][i],1.4,-3.65])}
- return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay,vm,fruitSpot,c2,sky}
+ return {camera,scene,draw,effect,interactables,poke,burst,lampEvent,setTimeOfDay,vm,fruitSpot,c2,sky,c3,col,sto,partM,equipment}
 }
 
 // 문판 그림(캔버스): 도장면 + 긁힘 + 녹물 + 가장자리 리벳. kind=hazard면 바랜 노랑·검정 사선 띠
