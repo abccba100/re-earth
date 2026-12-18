@@ -7,6 +7,7 @@ const MAX_DT = 0.12; // 큰 프레임 간격은 0.12초로 자른다
 const O2_FORCE = 60;  // 이 아래면 강제 잠
 const O2_LOW = 70;    // 이 아래면 달리기 불가
 const O2_FLOOR = 62;  // 아침 정산 뒤 산소 하한
+const MORNING_END = 720; // 12:00
 const CROP_O2 = { tomato: 0.5, bean: 1, sunflower: 2, zelkova: 1 };
 
 const noop = () => {};
@@ -28,7 +29,7 @@ export function o2Of(s) {
   if (s.flags.gen) v += 6;
   const open = Object.values(s.zones).filter((z) => z === 'open').length;
   v -= open - 2;
-  v -= Number(s.flags.o2Pen) || 0;
+  v -= Math.max(0, Number(s.flags.o2Pen) || 0);
   return Math.max(0, Math.min(100, Math.round(v)));
 }
 
@@ -52,6 +53,8 @@ export function advance(s, realSec, { scale = 1, hooks = {} } = {}) {
   }
   const prevO2 = s.o2;
   s.o2 = o2Of(s);
+  // 잠든 날 오전(12:00 전)에는 하한 62 유지: 아침 강제 잠 반복 고리 방지
+  if (s.flags.floorDay === s.day && s.minute < MORNING_END) s.o2 = Math.max(O2_FLOOR, s.o2);
   if (prevO2 >= O2_LOW && s.o2 < O2_LOW) ev.push({ type: 'o2low' });
   if (s.o2 < O2_FORCE && s.flags.o2SleepDay !== s.day) {
     s.flags.o2SleepDay = s.day;
@@ -76,8 +79,9 @@ export function sleep(s, { hooks = {} } = {}) {
   delete s.flags.o2Pen; // 일시 감소는 하룻밤 지나면 풀린다
   s.res.water = Math.min(tankOf(s), s.res.water + condRate(s));
   if (s.res.food > 0) { s.res.food -= 1; s.hunger = false; } else s.hunger = true;
+  h.stormCheck(s); // 훅이 o2Pen을 올릴 수 있으니 하한은 그 뒤에 적용
+  s.flags.floorDay = s.day;
   s.o2 = Math.max(O2_FLOOR, o2Of(s)); // 강제 잠 반복 고리 방지
-  h.stormCheck(s);
   return {
     day: s.day,
     water: s.res.water,

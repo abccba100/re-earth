@@ -132,6 +132,32 @@ test('아침 산소 하한 62 (o2 50, 식량 0)와 일시 감소 해제', () => 
   assert.ok(!advance(s, 0.1).some((e) => e.type === 'forceSleep'));
 });
 
+test('아침 하한: stormCheck 훅이 o2Pen을 올려도 sleep 직후 o2 62', () => {
+  const s = newGame();
+  s.minute = 1100;
+  const r = sleep(s, { hooks: { stormCheck: (x) => { x.flags.o2Pen = 30; } } });
+  assert.equal(s.o2, 62);
+  assert.equal(r.o2, 62);
+});
+
+test('아침 오전에는 o2Pen이 늦게 붙어도 forceSleep o2가 다시 나오지 않는다', () => {
+  const s = newGame();
+  s.minute = 1100;
+  sleep(s);
+  s.flags.o2Pen = 30;
+  const ev = run(s, 5);
+  assert.ok(!ev.some((e) => e.type === 'forceSleep'));
+  assert.ok(s.o2 >= 62);
+  s.minute = 720; // 정오부터는 하한 해제
+  assert.ok(advance(s, 0.1).some((e) => e.type === 'forceSleep' && e.why === 'o2'));
+});
+
+test('o2Pen 음수는 0으로 본다', () => {
+  const s = newGame();
+  s.flags.o2Pen = -20;
+  assert.equal(o2Of(s), 73);
+});
+
 test('훅: grow·endOfDay·storm·stormCheck 호출 순서', () => {
   const s = newGame();
   const calls = [];
